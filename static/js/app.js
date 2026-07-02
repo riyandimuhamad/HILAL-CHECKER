@@ -169,12 +169,12 @@ function tampilkanRiwayat() {
 
     // Tambahkan tombol "Hapus Semua" di bagian atas jika ada data
     let html = history.map(item => `
-        <div class="glass-card p-6 rounded-2xl border border-border-dark group hover:border-primary/50 transition-all relative">
+        <div class="glass-card p-6 rounded-xl transition-all duration-200 relative">
             <button onclick="hapusSatuRiwayat(${item.id})" class="absolute top-4 right-4 text-slate-500 hover:text-red-500 transition-colors">
                 <span class="material-symbols-outlined text-sm">delete</span>
             </button>
             <div class="text-primary mb-3"><span class="material-symbols-outlined">history_edu</span></div>
-            <h4 class="text-white font-bold mb-1">${item.title}</h4>
+            <h4 class="text-slate-800 dark:text-white font-bold mb-1">${item.title}</h4>
             <p class="text-slate-500 text-[10px]">${item.date} • ${item.time}</p>
         </div>
     `).join('');
