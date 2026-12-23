@@ -1,395 +1,592 @@
-let map;
-let specialMarker = null; // Untuk menyimpan marker lokasi spesifik yang dicari pengguna
+'use strict';
 
-window.onload = function() {
-    updateDates();
-    setInterval(updateClock, 1000);
-    updateClock();
-    if (localStorage.getItem('theme') === 'light') document.documentElement.classList.remove('dark');
+const $ = (id) => document.getElementById(id);
+const WIB = 'Asia/Jakarta';
+const HISTORY_KEY = 'hilalHistory';
+const HISTORY_MAX = 20;
+const ROWS_SHOWN = 10;
+const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+
+let data = null;
+let nearestId = null;
+let map, overlay, cityLayer, marker;
+let showAll = false;
+let predictRequest = 0;
+let spotRequest = 0;
+let toastTimer;
+
+/* ---------- Format ---------- */
+
+const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const num = (value, digits = 2) =>
+    value.toLocaleString('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits }).replace('-', '−');
+const deg = (value) => `${num(value)}°`;
+
+// Tanggal tanpa jam diformat sebagai UTC agar tidak bergeser di zona waktu mana pun.
+const longDate = (iso, weekday = true) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('id-ID', {
+    timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric', ...(weekday && { weekday: 'long' }),
+});
+const dateTimeWib = (iso) => {
+    const d = new Date(iso);
+    const date = d.toLocaleDateString('id-ID', { timeZone: WIB, day: 'numeric', month: 'long', year: 'numeric' });
+    return `${date}, ${clock(d, 7)}`;
 };
+const ZONES = { 7: 'WIB', 8: 'WITA', 9: 'WIT' };
+const clock = (value, offset) => {
+    const local = new Date(new Date(value).getTime() + offset * 3600e3);
+    return `${local.toISOString().slice(11, 16).replace(':', '.')} ${ZONES[offset]}`;
+};
+const age = (hours) => (hours < 0 ? "Belum ijtima'" : `${num(hours, 1)} jam`);
+const lag = (row) => (row.mukuts > 0 ? `${row.mukuts} menit` : 'Terbenam lebih dulu');
 
-function updateDates() {
-    const today = new Date();
-    document.getElementById('tglMasehi').innerText = today.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-    let dd = String(today.getDate()).padStart(2, '0'), mm = String(today.getMonth() + 1).padStart(2, '0'), yyyy = today.getFullYear();
-    fetch(`https://api.aladhan.com/v1/gToH?date=${dd}-${mm}-${yyyy}&adjustment=-1`)
-        .then(r => r.json()).then(d => {
-            document.getElementById('tglHijriah').innerText = `${d.data.hijri.day} ${d.data.hijri.month.en} ${d.data.hijri.year} H`;
-        });
+/* ---------- Penyimpanan ---------- */
+
+const store = {
+    get(key) { try { return localStorage.getItem(key); } catch { return null; } },
+    set(key, value) { try { localStorage.setItem(key, value); } catch { /* penyimpanan diblokir */ } },
+};
+function readHistory() {
+    try {
+        const list = JSON.parse(store.get(HISTORY_KEY));
+        return Array.isArray(list) ? list.filter((x) => x && x.id) : [];
+    } catch { return []; }
 }
+const writeHistory = (list) => store.set(HISTORY_KEY, JSON.stringify(list));
 
-function updateClock() {
-    document.getElementById('liveClock').innerText = new Date().toLocaleTimeString('id-ID') + " WIB";
-}
+/* ---------- Jaringan ---------- */
 
-function toggleDarkMode() {
-    const isDark = document.documentElement.classList.toggle('dark');
-    localStorage.setItem('theme', isDark ? 'dark' : 'light');
-}
-
-function jalankanPrediksi() {
-    // 1. Persiapan UI & Halaman
-    document.getElementById('landingDashboard').classList.add('hidden');
-    document.getElementById('loadingSection').classList.remove('hidden');
-    document.getElementById('resultContainer').classList.add('hidden');
-    document.getElementById('historyPage').classList.add('hidden');
-
-    // 2. Logika Dynamic Loading Text
-    const loadingTexts = [
-        "SYNCHRONIZING JPL DATA",
-        "FETCHING NASA EPHEMERIS",
-        "CALCULATING LUNAR ORBIT",
-        "ANALYZING MABIMS CRITERIA",
-        "RENDERING GLOBAL COORDINATES"
-    ];
-    
-    let textIdx = 0;
-    const textElement = document.getElementById('loadingText');
-    if(textElement) textElement.innerText = loadingTexts[0];
-
-    // Mulai ganti teks tiap 800ms
-    const loadingInterval = setInterval(() => {
-        textIdx = (textIdx + 1) % loadingTexts.length;
-        if(textElement) textElement.innerText = loadingTexts[textIdx];
-    }, 800);
-
-    // 3. Ambil Tanggal Running Saat Ini
-    const skrg = new Date();
-    const options = { year: 'numeric', month: 'long', day: 'numeric' };
-    const tglSekarang = skrg.toLocaleDateString('en-GB', options);
-
-    let targetValue = document.getElementById('targetBulan').value;
-    let targetText = document.getElementById('targetBulan').options[document.getElementById('targetBulan').selectedIndex].text;
-    
-    // 4. Eksekusi API
-    fetch('/api/predict?target=' + targetValue)
-        .then(r => r.json()).then(res => {
-            // HENTIKAN INTERVAL LOADING TEPAT SAAT DATA MASUK
-            clearInterval(loadingInterval);
-            const data = res.data;
-            // Update UI Metrics
-            document.getElementById('valAlt').innerText = data.max_alt.toFixed(2) + '°';
-            document.getElementById('valElong').innerText = data.max_elong.toFixed(2) + '°';
-            document.getElementById('valIjtima').innerText = data.waktu_ijtima.split('|')[1];
-            
-            // PAKSA TAMPILKAN TANGGAL RUNNING BUKAN TANGGAL TARGET
-            document.getElementById('valDate').innerText = tglSekarang; 
-            
-            document.getElementById('valUmur').innerText = data.umur_hilal + ' J';
-            document.getElementById('valIluminasi').innerText = data.iluminasi + ' %';
-            document.getElementById('valLag').innerText = data.lag_time + ' M';
-
-            let isLolos = (data.max_alt >= 3.0 && data.max_elong >= 6.4);
-            document.getElementById('statusMabims').innerText = 'KESIMPULAN: ' + (isLolos ? "✅ LOLOS MABIMS" : "❌ BELUM LOLOS");
-            
-            // PESAN EDUKASI DENGAN TANGGAL RUNNING
-            document.getElementById('pesanEdukasi').innerText = `Analisis NASA menunjukkan pada ${tglSekarang} (Running Saat Ini) hilal ${isLolos ? "sudah" : "belum"} memenuhi standar visibilitas MABIMS.`;
-
-            // Selesaikan Loading & Tampilkan Hasil
-            document.getElementById('loadingSection').classList.add('hidden');
-            document.getElementById('resultContainer').classList.remove('hidden');
-            document.getElementById('btnBackHeader').classList.replace('hidden', 'flex');
-            
-            renderPeta(data.points);
-            
-            // Simpan ke riwayat
-            simpanKeRiwayat(targetText, tglSekarang);
-        })
-        .catch(err => {
-            clearInterval(loadingInterval);
-            console.error(err);
-            alert("Terjadi kesalahan saat sinkronisasi data NASA.");
-            resetTampilan();
-        });
-}
-
-function renderPeta(points) {
-    if(!map) {
-        map = L.map('map').setView([-2.5, 118], 5);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png').addTo(map);
+async function getJson(url) {
+    let res;
+    try {
+        res = await fetch(url);
+    } catch {
+        throw new Error('Tidak dapat terhubung. Periksa koneksi internet Anda.');
     }
-    
-    // Hapus layer lama sebelum menggambar ulang
-    map.eachLayer((l) => { if(!!l.toGeoJSON) map.removeLayer(l); });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body) throw new Error((body && body.error) || 'Layanan sedang bermasalah. Coba lagi sebentar.');
+    return body;
+}
 
-    // Gambar ulang semua titik koordinat
-    points.forEach((p, i) => {
-        // Kita tampilkan titik setiap kelipatan 20 agar tidak lag, tapi tetap akurat
-        if (i % 20 === 0 && p.tinggi > 0) {
-            let isPass = (p.tinggi >= 3.0 && p.elongasi >= 6.4);
-            
-            // Logic warna: Biru untuk Lolos, Abu-abu untuk Tidak Lolos
-            L.circleMarker([p.lat, p.lon], { 
-                radius: isPass ? 4 : 2, 
-                color: isPass ? '#3211d4' : '#4b5563', 
-                fillOpacity: 0.8,
-                weight: 1
-            }).addTo(map);
-        }
+function loadScript(src) {
+    return new Promise((resolve, reject) => {
+        const el = document.createElement('script');
+        el.src = src;
+        el.onload = resolve;
+        el.onerror = () => { el.remove(); reject(new Error('Pembuat PDF gagal dimuat. Periksa koneksi internet Anda.')); };
+        document.head.append(el);
     });
 }
 
-function resetTampilan() {
-    document.getElementById('resultContainer').classList.add('hidden');
-    document.getElementById('historyPage').classList.add('hidden');
-    document.getElementById('loadingSection').classList.add('hidden');
-    document.getElementById('landingDashboard').classList.remove('hidden');
-    document.getElementById('btnBackHeader').classList.replace('flex', 'hidden');
+function toast(message, undo) {
+    clearTimeout(toastTimer);
+    $('toast').textContent = message;
+    if (undo) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Urungkan';
+        btn.onclick = () => { undo(); $('toast').hidden = true; };
+        $('toast').append(btn);
+    }
+    $('toast').hidden = false;
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, undo ? 7000 : 4000);
 }
 
-function bukaHalamanRiwayat() {
-    document.getElementById('landingDashboard').classList.add('hidden');
-    document.getElementById('resultContainer').classList.add('hidden');
-    document.getElementById('historyPage').classList.remove('hidden');
-    document.getElementById('btnBackHeader').classList.replace('hidden', 'flex');
-    tampilkanRiwayat();
+/* ---------- Navigasi & tema ---------- */
+
+function route() {
+    const name = ['riwayat', 'tentang'].find((v) => location.hash === `#${v}`) || 'analisis';
+    document.querySelectorAll('[data-view]').forEach((el) => { el.hidden = el.dataset.view !== name; });
+    document.querySelectorAll('[data-nav]').forEach((el) => {
+        if (el.dataset.nav === name) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
+    });
+    if (location.hash !== '#konten') window.scrollTo(0, 0);
+    if (name === 'riwayat') renderHistory();
+    if (name === 'analisis' && map) map.invalidateSize();
 }
 
-function simpanKeRiwayat(title, date) {
-    let history = JSON.parse(localStorage.getItem('hilalHistory')) || [];
-    const newEntry = { id: Date.now(), title, date, time: new Date().toLocaleTimeString('id-ID') };
-    history.unshift(newEntry);
-    if(history.length > 9) history.pop();
-    localStorage.setItem('hilalHistory', JSON.stringify(history));
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+function toggleTheme() {
+    document.documentElement.dataset.theme = isDark() ? 'light' : 'dark';
+    store.set('theme', isDark() ? 'dark' : 'light');
+    if (data && map) renderMap();
 }
 
-function tampilkanRiwayat() {
-    const history = JSON.parse(localStorage.getItem('hilalHistory')) || [];
-    const container = document.getElementById('historyFullList');
-    if(!container) return;
+function tick() {
+    const now = new Date();
+    $('liveClock').textContent = `${now.toLocaleTimeString('id-ID', { timeZone: WIB })} WIB`;
+    $('tglMasehi').textContent = now.toLocaleDateString('id-ID', {
+        timeZone: WIB, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    });
+}
 
-    if(history.length === 0) {
-        container.innerHTML = `
-            <div class="col-span-full text-center py-20">
-                <span class="material-symbols-outlined text-6xl text-slate-700 mb-4">history</span>
-                <p class="text-slate-500 italic">Belum ada riwayat analisis.</p>
-            </div>`;
+/* ---------- Analisis ---------- */
+
+async function loadMonths() {
+    const { data: m } = await getJson('/api/months');
+    const h = m.hari_ini.hijriah;
+    $('tglHijriah').textContent = `${h.hari} ${h.bulan} ${h.tahun} H`;
+    nearestId = m.terdekat;
+    const option = (x) =>
+        `<option value="${x.id}">${esc(x.nama)}${x.id === nearestId ? ' (terdekat)' : ''}</option>`;
+    $('targetBulan').innerHTML =
+        `<optgroup label="Mendatang">${m.mendatang.map(option).join('')}</optgroup>` +
+        `<optgroup label="Sudah lewat">${m.lampau.map(option).join('')}</optgroup>`;
+    $('targetBulan').value = nearestId;
+    $('targetBulan').disabled = false;
+}
+
+async function start() {
+    try {
+        $('errorBox').hidden = true;
+        await loadMonths();
+    } catch (err) {
+        showError(err.message, start);
         return;
     }
-
-    // Tambahkan tombol "Hapus Semua" di bagian atas jika ada data
-    let html = history.map(item => `
-        <div class="glass-card p-6 rounded-xl transition-all duration-200 relative">
-            <button onclick="hapusSatuRiwayat(${item.id})" class="absolute top-4 right-4 text-slate-500 hover:text-red-500 transition-colors">
-                <span class="material-symbols-outlined text-sm">delete</span>
-            </button>
-            <div class="text-primary mb-3"><span class="material-symbols-outlined">history_edu</span></div>
-            <h4 class="text-slate-800 dark:text-white font-bold mb-1">${item.title}</h4>
-            <p class="text-slate-500 text-[10px]">${item.date} • ${item.time}</p>
-        </div>
-    `).join('');
-
-    // Tambahkan tombol Bersihkan Semua di awal
-    container.innerHTML = `
-        <div class="col-span-full flex justify-end mb-4">
-            <button onclick="bersihkanSemuaRiwayat()" class="flex items-center gap-2 text-xs font-bold text-red-400 hover:text-red-300 transition-all">
-                <span class="material-symbols-outlined text-sm">delete_sweep</span> BERSIHKAN SEMUA
-            </button>
-        </div>
-        ${html}
-    `;
+    analyse(nearestId, false);
 }
 
-function showProfileInfo() { alert("Analyst: Riyandi Muhamad Rizki\nSI ITG 2023"); }
+function showError(message, retry) {
+    $('judul').textContent = 'Hasil belum tersedia';
+    $('ringkasan').textContent = '';
+    $('errorText').textContent = message;
+    $('retryBtn').onclick = retry;
+    $('errorBox').hidden = false;
+}
 
-function unduhLaporanPDF() {
-            const { jsPDF } = window.jspdf;
-            const doc = new jsPDF('p', 'mm', 'a4');
-            const clean = (t) => t.replace(/[^\x00-\x7F]/g, "").trim();
-
-            // 1. Header Background
-            doc.setFillColor(50, 17, 212);
-            doc.rect(0, 0, 210, 40, 'F');
-            
-            // 2. Header Text
-            doc.setFont("helvetica", "bold");
-            doc.setFontSize(24);
-            doc.setTextColor(255, 255, 255);
-            doc.text("HILAL-CHECKER", 20, 22);
-            
-            doc.setFontSize(10);
-            doc.setFont("helvetica", "normal");
-            doc.text("Professional Observation Report | Powered by Dibalik Data", 20, 30);
-            doc.text("Analyst: Riyandi Muhamad Rizki", 140, 22);
-            doc.text("Sistem: NASA JPL DE421 Ephemeris", 140, 28); // Disesuaikan agar lebih general
-
-            // 3. Judul Laporan Dinamis
-            doc.setFontSize(16);
-            doc.setFont("helvetica", "bold");
-            doc.setTextColor(50, 17, 212);
-            const safeTitle = clean(document.getElementById('eventTitle').innerText);
-            doc.text(safeTitle, 20, 55);
-            
-            doc.setDrawColor(200);
-            doc.line(20, 60, 190, 60);
-
-            // 4. Tabel Data Astronomi
-            doc.setFontSize(11);
-            doc.setTextColor(0);
-            doc.text("DATA ASTRONOMI & EPHEMERIS:", 20, 70);
-
-            const dataTable = [
-                ["Tinggi Hilal Max", document.getElementById('valAlt').innerText],
-                ["Sudut Elongasi Max", document.getElementById('valElong').innerText],
-                ["Waktu Ijtima' (WIB)", document.getElementById('valIjtima').innerText],
-                ["Tanggal Observasi", document.getElementById('valDate').innerText],
-                ["Umur Hilal", document.getElementById('valUmur').innerText],
-                ["Fraksi Iluminasi", document.getElementById('valIluminasi').innerText],
-                ["Mukuts (Lag Time)", document.getElementById('valLag').innerText]
-            ];
-
-            let y = 80;
-            dataTable.forEach(row => {
-                doc.setFont("helvetica", "normal");
-                doc.setFillColor(245, 245, 250);
-                doc.rect(20, y - 5, 170, 7, 'F');
-                doc.text(row[0], 25, y);
-                doc.setFont("helvetica", "bold");
-                doc.text(": " + row[1], 80, y);
-                y += 8;
-            });
-
-            // 5. Logika Status & Pesan Edukasi (Dinamis)
-            const tglObs = document.getElementById('valDate').innerText;
-            const rawStatus = document.getElementById('statusMabims').innerText;
-            const isLolos = rawStatus.includes("✅");
-            
-            doc.setFontSize(14);
-            doc.setFont("helvetica", "bold");
-            if(isLolos) {
-                doc.setTextColor(46, 125, 50);
-                doc.text("STATUS: MEMENUHI KRITERIA MABIMS", 20, 150);
-            } else {
-                doc.setTextColor(239, 68, 68);
-                doc.text("STATUS: BELUM MEMENUHI KRITERIA (ISTIKMAL)", 20, 150);
-            }
-
-            // Bagian yang Bos minta: Menghapus "Analisis NASA" dan mengikuti tanggal sistem
-            doc.setFontSize(10);
-            doc.setTextColor(100);
-            doc.setFont("helvetica", "italic");
-            
-            const narasiDinamis = `Berdasarkan parameter astronomi pada ${tglObs}, hasil perhitungan sistem menunjukkan bahwa hilal ${isLolos ? "sudah" : "belum"} memenuhi standar visibilitas MABIMS di wilayah hukum Indonesia.`;
-            
-            const splitEdukasi = doc.splitTextToSize(narasiDinamis, 170);
-            doc.text(splitEdukasi, 20, 160);
-
-            // 6. Footer
-            doc.setFontSize(8);
-            doc.setTextColor(150);
-            doc.setFont("helvetica", "normal");
-            const printedAt = new Date().toLocaleString('id-ID', { 
-                day: '2-digit', month: '2-digit', year: 'numeric', 
-                hour: '2-digit', minute: '2-digit', second: '2-digit' 
-            });
-            doc.text("© 2026 Riyandi Muhamad Rizki | Hak Cipta Dilindungi", 105, 280, { align: "center" });
-            doc.text("Dicetak pada: " + printedAt + " WIB", 105, 285, { align: "center" });
-
-            // 7. Save File
-            doc.save(`Laporan_Hilal_${new Date().getTime()}.pdf`);
-        }
-
-function hapusSatuRiwayat(id) {
-    if(confirm("Hapus item riwayat ini?")) {
-        let history = JSON.parse(localStorage.getItem('hilalHistory')) || [];
-        history = history.filter(item => item.id !== id);
-        localStorage.setItem('hilalHistory', JSON.stringify(history));
-        tampilkanRiwayat(); // Refresh tampilan
+async function analyse(target, remember = true) {
+    const request = ++predictRequest;
+    $('errorBox').hidden = true;
+    $('hasil').setAttribute('aria-busy', 'true');
+    $('pdfBtn').disabled = $('salinBtn').disabled = true;
+    try {
+        const res = await getJson(`/api/predict?target=${encodeURIComponent(target)}`);
+        if (request !== predictRequest) return;
+        data = res.data;
+        ensureOption(data);
+        render();
+        if (remember) saveHistory();
+        $('hasil').setAttribute('aria-busy', 'false');
+        $('pdfBtn').disabled = $('salinBtn').disabled = false;
+    } catch (err) {
+        if (request === predictRequest) showError(err.message, () => analyse(target, remember));
     }
 }
 
-function bersihkanSemuaRiwayat() {
-    if(confirm("Apakah Bos yakin ingin menghapus SELURUH riwayat analisis?")) {
-        localStorage.removeItem('hilalHistory');
-        tampilkanRiwayat(); // Refresh tampilan
+// Riwayat lama bisa menunjuk bulan yang sudah tidak ada di daftar pilihan.
+function ensureOption(d) {
+    const select = $('targetBulan');
+    if (![...select.options].some((o) => o.value === d.id)) select.add(new Option(d.bulan, d.id));
+    select.value = d.id;
+}
+
+function summary() {
+    const start = longDate(data.awal_bulan);
+    const obs = longDate(data.tanggal_rukyat);
+    return data.lolos
+        ? `Pada petang ${obs}, ${data.jumlah_lolos} dari ${data.kota.length} lokasi memenuhi kedua syarat. Menurut hisab ini, 1 ${data.bulan} jatuh pada ${start}.`
+        : `Pada petang ${obs}, tidak ada lokasi yang memenuhi kedua syarat. Bulan berjalan digenapkan 30 hari, sehingga 1 ${data.bulan} jatuh pada ${start}.`;
+}
+const headline = () => `Hilal ${data.bulan.replace(/ (?=\d|H$)/g, '\u00a0')} ${data.lolos ? 'memenuhi' : 'belum memenuhi'} kriteria MABIMS`;
+
+function gauge(label, value, min) {
+    const max = Math.max(min * 2, value * 1.1);
+    const ok = value >= min;
+    return `<div>
+        <div class="gauge-top"><span>${label}</span><span><strong class="${ok ? 'ok' : 'no'}">${deg(value)}</strong> <small>minimal ${num(min, min % 1 ? 1 : 0)}°</small></span></div>
+        <div class="bar" style="--c:var(${ok ? '--pass' : '--fail'})"><b style="width:${Math.max(0, value / max * 100)}%"></b><i style="left:${min / max * 100}%"></i></div>
+    </div>`;
+}
+
+function render() {
+    const best = data.terbaik;
+    $('judul').textContent = headline();
+    $('ringkasan').textContent = summary();
+    $('ukuran').innerHTML =
+        gauge(`Tinggi hilal di ${esc(best.nama)}`, best.tinggi, data.kriteria.tinggi) +
+        gauge(`Elongasi di ${esc(best.nama)}`, best.elongasi, data.kriteria.elongasi);
+    $('langit').innerHTML = skySvg(best);
+    $('langitKet').textContent =
+        `Langit barat di ${best.nama} saat Matahari terbenam, ${clock(best.maghrib, best.utc_offset)}. Ukuran Bulan diperbesar, sudutnya sesuai skala.`;
+    $('metrik').innerHTML = [
+        ["Ijtima'", dateTimeWib(data.ijtima)],
+        ['Tanggal rukyat', longDate(data.tanggal_rukyat)],
+        ['Umur hilal', age(best.umur)],
+        ['Iluminasi', `${num(best.iluminasi)}%`],
+        ['Mukuts', lag(best)],
+    ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+    showAll = false;
+    renderTable();
+    renderMap();
+    showSpot(best, best.nama);
+}
+
+/* Diagram ufuk: azimut dan tinggi memakai skala derajat yang sama. */
+function skySvg(p) {
+    const narrow = $('langit').clientWidth < 460;
+    const W = narrow ? 360 : 560, H = narrow ? 290 : 380;
+    const diff = ((p.azimut_bulan - p.azimut_matahari + 540) % 360) - 180;
+    const top = Math.max(7, p.tinggi + 2.5);
+    const bottom = Math.min(-2.5, p.tinggi - 2);
+    const k = Math.min(H / (top - bottom), W / (Math.abs(diff) + 7));
+    const midAz = p.azimut_matahari + diff / 2;
+    const horizon = H + bottom * k;
+    const x = (az) => W / 2 + (((az - midAz + 540) % 360) - 180) * k;
+    const y = (alt) => horizon - alt * k;
+    const sx = x(p.azimut_matahari), sy = y(-0.83), mx = x(p.azimut_bulan), my = y(p.tinggi);
+    const r = 13;
+    const tilt = Math.atan2(sy - my, sx - mx) * 180 / Math.PI;
+    const labelLeft = mx < sx ? mx > 130 : mx > W - 130;
+
+    let ticks = '';
+    const half = W / 2 / k;
+    for (let az = Math.ceil((midAz - half) / 5) * 5; az <= midAz + half; az += 5) {
+        const px = x(az);
+        if (px < 24 || px > W - 24) continue;
+        ticks += `<path d="M${px} ${horizon}v6" stroke="#dbe6ea"/>` +
+            `<text x="${px}" y="${H - 9}" text-anchor="middle">${az === 270 ? 'Barat 270' : az}°</text>`;
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bulan berada ${deg(Math.abs(p.tinggi))} ${p.tinggi < 0 ? 'di bawah' : 'di atas'} ufuk, elongasi ${deg(p.elongasi)} dari Matahari" font-family="inherit" font-size="13" fill="#e9f1f3">
+        <defs>
+            <linearGradient id="senja" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#132c3d"/><stop offset=".6" stop-color="#2c5265"/><stop offset="1" stop-color="#8a5a45"/></linearGradient>
+        </defs>
+        <rect width="${W}" height="${horizon}" fill="url(#senja)"/>
+        <rect y="${horizon}" width="${W}" height="${H - horizon}" fill="#0c1b22"/>
+        <circle cx="${sx}" cy="${sy}" r="${0.83 * k}" fill="#f3b45f" fill-opacity=".25" stroke="#f3b45f"/>
+        <text x="${sx + 0.83 * k + 8}" y="${sy + 5}" fill="#f3b45f">Matahari</text>
+        <path d="M0 ${y(3)}H${W}" stroke="#e9f1f3" stroke-dasharray="6 6" opacity=".75"/>
+        <text x="14" y="${y(3) - 8}">Batas tinggi 3°</text>
+        <path d="M0 ${horizon}H${W}" stroke="#dbe6ea"/>
+        <text x="14" y="${horizon - 8}">Ufuk</text>
+        <path d="M${mx} ${my}V${horizon}" stroke="#f6dfa4" stroke-width="1.5" opacity=".8"/>
+        <g transform="translate(${mx} ${my}) rotate(${tilt})">
+            <circle r="${r}" fill="#1b3442" stroke="#f6dfa4" stroke-opacity=".35"/>
+            <path d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${r * 1.35} ${r * 1.35} 0 0 0 0 ${-r}z" fill="#f6dfa4"/>
+        </g>
+        <text x="${mx + (labelLeft ? -22 : 22)}" y="${my + 5}" text-anchor="${labelLeft ? 'end' : 'start'}" font-size="16" font-weight="700" fill="#f6dfa4" stroke="#17303f" stroke-width="4" paint-order="stroke">Bulan ${deg(p.tinggi)}</text>
+        ${ticks}
+    </svg>`;
+}
+
+function renderTable() {
+    const rows = showAll ? data.kota : data.kota.slice(0, ROWS_SHOWN);
+    $('kota').innerHTML = rows.map((r) => `<tr>
+        <td><button type="button" class="city" data-i="${data.kota.indexOf(r)}">${esc(r.nama)}</button></td>
+        <td>${deg(r.tinggi)}</td><td>${deg(r.elongasi)}</td><td>${clock(r.maghrib, r.utc_offset)}</td>
+        <td class="opt">${age(r.umur)}</td><td class="opt">${r.mukuts > 0 ? `${r.mukuts} menit` : '0 menit'}</td>
+        <td class="${r.lolos ? 'ok' : 'no'}">${r.lolos ? 'Memenuhi' : 'Belum'}</td></tr>`).join('');
+    $('semuaBtn').hidden = false;
+    $('semuaBtn').textContent = showAll ? 'Ringkas daftar' : `Tampilkan semua ${data.kota.length} lokasi`;
+}
+
+/* ---------- Peta ---------- */
+
+function renderMap() {
+    if (!window.L) {
+        $('map').className = 'map-fallback';
+        $('map').textContent = 'Peta gagal dimuat karena tidak ada koneksi. Hasil per kota di bawah tetap bisa dipakai.';
+        return;
+    }
+    if (!map) {
+        map = L.map('map', { minZoom: 3, zoomSnap: 0.25, scrollWheelZoom: false });
+        map.fitBounds([[-11, 95], [6, 141]]);
+        map.attributionControl.setPrefix('Leaflet');
+        map.on('click', (e) => locate(e.latlng.lat, e.latlng.wrap().lng, 'Titik pilihan'));
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19,
+        }).addTo(map);
+    }
+    if (overlay) overlay.remove();
+    if (cityLayer) cityLayer.remove();
+
+    const g = data.grid;
+    overlay = L.imageOverlay(gridImage(g), [
+        [g.lat0, g.lon0],
+        [g.lat0 + (g.baris - 1) * g.step, g.lon0 + (g.kolom - 1) * g.step],
+    ], { opacity: 0.55 }).addTo(map);
+
+    cityLayer = L.layerGroup(data.kota.map((r) => L.circleMarker([r.lat, r.lon], {
+        radius: 5, weight: 1.5, color: '#ffffff', fillColor: r.lolos ? '#17693f' : '#9a3a26', fillOpacity: 1,
+        bubblingMouseEvents: false,
+    }).bindTooltip(`${esc(r.nama)}: ${deg(r.tinggi)}`).on('click', () => showSpot(r, r.nama)))).addTo(map);
+}
+
+function gridImage(g) {
+    const zoom = 6;
+    const canvas = document.createElement('canvas');
+    canvas.width = (g.kolom - 1) * zoom;
+    canvas.height = (g.baris - 1) * zoom;
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    const css = getComputedStyle(document.documentElement);
+    const rgb = (name) => css.getPropertyValue(name).trim().match(/[0-9a-f]{2}/gi).map((h) => parseInt(h, 16));
+    const colors = { pass: rgb('--map-pass'), near: rgb('--map-near'), low: rgb('--map-low'), below: rgb('--map-below') };
+    const sample = (values, row, col) => {
+        const r = Math.floor(row), c = Math.floor(col), fr = row - r, fc = col - c, i = r * g.kolom + c;
+        return (values[i] * (1 - fc) + values[i + 1] * fc) * (1 - fr) +
+            (values[i + g.kolom] * (1 - fc) + values[i + g.kolom + 1] * fc) * fr;
+    };
+    for (let py = 0; py < canvas.height; py++) {
+        const row = (canvas.height - py - 0.5) / zoom;
+        for (let px = 0; px < canvas.width; px++) {
+            const col = (px + 0.5) / zoom;
+            const alt = sample(g.tinggi, row, col), elong = sample(g.elongasi, row, col);
+            const c = alt < 0 ? colors.below
+                : alt < data.kriteria.tinggi ? colors.low
+                : elong < data.kriteria.elongasi ? colors.near : colors.pass;
+            image.data.set([c[0], c[1], c[2], 255], (py * canvas.width + px) * 4);
+        }
+    }
+    ctx.putImageData(image, 0, 0);
+    return canvas.toDataURL();
+}
+
+/* ---------- Lokasi ---------- */
+
+function spotMessage(text) {
+    $('lokasi').innerHTML = `<p class="note" style="margin:0">${esc(text)}</p>`;
+}
+
+async function locate(lat, lon, name, request = ++spotRequest) {
+    spotMessage('Menghitung posisi hilal…');
+    try {
+        const res = await getJson(`/api/location?lat=${lat}&lon=${lon}&target=${data.id}`);
+        if (request === spotRequest) showSpot(res.data, name);
+    } catch (err) {
+        if (request === spotRequest) spotMessage(err.message);
     }
 }
 
-function cariLokasiSpesifik() {
-            let q = document.getElementById('inputLokasi').value;
-            if(!q) return alert("Masukkan nama lokasi!");
-            
-            document.getElementById('pesanLokasi').classList.remove('hidden');
-            
-            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&countrycodes=id`)
-                .then(r => r.json())
-                .then(geo => {
-                    if (geo.length === 0) {
-                        alert("Lokasi tidak ditemukan!");
-                        document.getElementById('pesanLokasi').classList.add('hidden');
-                        return;
-                    }
-                    
-                    let lat = geo[0].lat, lon = geo[0].lon;
-                    let namaTempat = geo[0].display_name.split(",")[0];
-                    
-                    fetch(`/api/location?lat=${lat}&lon=${lon}&target=${document.getElementById('targetBulan').value}`)
-                        .then(r => r.json())
-                        .then(astro => {
-                            document.getElementById('pesanLokasi').classList.add('hidden');
-                            map.setView([lat, lon], 10);
-                            
-                            let statusWarna = astro.is_pass ? "#3211d4" : "#ef4444";
-                            let statusTeks = astro.is_pass ? "✅ LOLOS MABIMS" : "❌ TIDAK LOLOS";
+function showSpot(row, name) {
+    const request = ++spotRequest;
+    $('lokasi').innerHTML = `
+        <h3>${esc(name)}</h3>
+        <p class="status ${row.lolos ? 'ok' : 'no'}">${row.lolos ? 'Memenuhi kriteria' : 'Belum memenuhi kriteria'}</p>
+        <dl>${[
+            ['Tinggi hilal', deg(row.tinggi)], ['Elongasi', deg(row.elongasi)],
+            ['Maghrib', clock(row.maghrib, row.utc_offset)], ['Umur', age(row.umur)],
+            ['Mukuts', lag(row)], ['Koordinat', `${num(row.lat)}, ${num(row.lon)}`],
+        ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}
+        <div><dt>Tutupan awan</dt><dd id="awan">Memuat…</dd></div></dl>`;
+    if (map) {
+        if (marker) marker.remove();
+        marker = L.circleMarker([row.lat, row.lon], {
+            radius: 11, weight: 3, className: 'spot-ring', fill: false, interactive: false,
+        }).addTo(map);
+        if (!map.getBounds().contains([row.lat, row.lon])) map.panTo([row.lat, row.lon]);
+    }
+    cloudCover(row).then((text) => { if (request === spotRequest) $('awan').textContent = text; });
+}
 
-                            let content = `
-                                <div style="font-family: 'Plus Jakarta Sans', sans-serif; min-width: 200px; color: #131022;">
-                                    <h4 style="margin:0 0 5px 0; color:#3211d4;">📍 ${namaTempat}</h4>
-                                    <p style="margin:0 0 10px 0; font-size:10px; color:#666;">Lat: ${parseFloat(lat).toFixed(4)}, Lon: ${parseFloat(lon).toFixed(4)}</p>
-                                    
-                                    <table style="width:100%; font-size:12px; margin-bottom:10px; border-collapse: collapse;">
-                                        <tr><td style="padding: 2px 0;">Tinggi Hilal</td><td>: <b>${astro.tinggi}°</b></td></tr>
-                                        <tr><td style="padding: 2px 0;">Elongasi</td><td>: <b>${astro.elongasi}°</b></td></tr>
-                                        <tr><td style="padding: 2px 0;">Umur Hilal</td><td>: <b>${astro.umur} Jam</b></td></tr>
-                                        <tr><td style="padding: 2px 0;">Iluminasi</td><td>: <b>${astro.iluminasi}%</b></td></tr>
-                                        <tr><td style="padding: 2px 0;">Mukuts</td><td>: <b>${astro.lag_time} m</b></td></tr>
-                                        <tr style="border-top: 1px dashed #ccc;">
-                                            <td style="padding: 5px 0 2px 0; color: #E65100; font-weight: bold;">☁️ Cuaca</td>
-                                            <td style="padding: 5px 0 2px 0; color: #E65100;">: <b>${astro.cloud_cover}% (${astro.cuaca_status})</b></td>
-                                        </tr>
-                                    </table>
+// Open-Meteo hanya menyediakan prakiraan sampai 15 hari ke depan dan arsip sekitar 90 hari.
+async function cloudCover(row) {
+    const at = new Date(row.maghrib);
+    const days = (at - Date.now()) / 86400e3;
+    if (days > 15) return 'Belum ada prakiraan';
+    if (days < -90) return 'Tidak tersedia';
+    const day = at.toISOString().slice(0, 10);
+    try {
+        const res = await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${row.lat}&longitude=${row.lon}&hourly=cloud_cover&start_date=${day}&end_date=${day}&timezone=UTC`);
+        const value = res.hourly.cloud_cover[Math.min(23, Math.round(at.getUTCHours() + at.getUTCMinutes() / 60))];
+        return value == null ? 'Tidak tersedia' : `${value}%`;
+    } catch {
+        return 'Gagal dimuat';
+    }
+}
 
-                                    <div style="background:${statusWarna}; color:white; padding:6px; text-align:center; border-radius:6px; font-weight:bold; font-size:11px;">
-                                        ${statusTeks}
-                                    </div>
-                                    ${astro.cloud_cover >= 75 ? `<p style="margin: 5px 0 0 0; font-size: 9px; color: #ef4444; text-align: center;">⚠️ <i>Terhalang mendung tebal</i></p>` : ''}
-                                </div>
-                            `;
-                            L.popup().setLatLng([lat, lon]).setContent(content).openOn(map);
-                        });
-                });
+async function search(event) {
+    event.preventDefault();
+    const q = $('inputLokasi').value.trim();
+    if (!q || !data) return;
+    const request = ++spotRequest;
+    $('cariBtn').disabled = true;
+    spotMessage('Mencari lokasi…');
+    try {
+        const found = await getJson(`https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=id&countrycodes=id&q=${encodeURIComponent(q)}`);
+        if (request !== spotRequest) return;
+        if (!found.length) {
+            spotMessage(`"${q}" tidak ditemukan di Indonesia. Coba tambahkan nama kota atau kabupaten.`);
+            return;
         }
+        const lat = Number(found[0].lat), lon = Number(found[0].lon);
+        if (map) map.setView([lat, lon], 8);
+        await locate(lat, lon, found[0].display_name.split(',')[0], request);
+    } catch (err) {
+        if (request === spotRequest) spotMessage(err.message);
+    } finally {
+        $('cariBtn').disabled = false;
+    }
+}
 
-function shareHasil() {
-    // Ambil data real-time dari UI Bos
-    const tgl = document.getElementById('valDate').innerText;
-    const ijtima = document.getElementById('valIjtima').innerText;
-    const tinggi = document.getElementById('valAlt').innerText;
-    const elong = document.getElementById('valElong').innerText;
-    const kesimpulan = document.getElementById('statusMabims').innerText;
-    const narasi = document.getElementById('pesanEdukasi').innerText;
+/* ---------- Riwayat ---------- */
 
-    // Format pesan ala Analyst Professional
-    const pesan = `*HILAL-CHECKER REPORT* 🌙
-*Dibalik Data*
--------------------------------------------
-📅 *Tanggal:* ${tgl}
-⏱️ *Ijtima':* ${ijtima}
-
-📊 *Data Astronomi:*
-- Tinggi Hilal: ${tinggi}
-- Elongasi: ${elong}
-
-📢 *${kesimpulan}*
-_${narasi}_
--------------------------------------------
-_Analyst: Riyandi Muhamad Rizki_
-_Dataset: NASA JPL DE421_`;
-
-    // Copy ke clipboard
-    navigator.clipboard.writeText(pesan).then(() => {
-        alert("✅ Laporan Berhasil Disalin! Silakan paste di WhatsApp.");
-    }).catch(err => {
-        console.error('Gagal menyalin: ', err);
+function saveHistory() {
+    const list = readHistory().filter((x) => x.target !== data.id);
+    list.unshift({
+        id: Date.now(), target: data.id, title: data.bulan, lolos: data.lolos,
+        date: new Date().toLocaleString('id-ID', { timeZone: WIB, dateStyle: 'long', timeStyle: 'short' }) + ' WIB',
     });
+    writeHistory(list.slice(0, HISTORY_MAX));
 }
+
+function renderHistory() {
+    const list = readHistory();
+    $('bersihkanBtn').hidden = !list.length;
+    $('riwayat').innerHTML = list.length ? list.map((x) => `<li>
+        <div><strong>${esc(x.title)}</strong><span>${x.target ? (x.lolos ? 'Memenuhi kriteria. ' : 'Belum memenuhi kriteria. ') : ''}Dihitung ${esc(x.date)}${x.time ? `, ${esc(x.time)}` : ''}</span></div>
+        ${x.target ? `<button type="button" class="btn" data-open="${esc(x.target)}">Buka</button>` : ''}
+        <button type="button" class="btn" data-del="${esc(x.id)}" aria-label="Hapus ${esc(x.title)}">Hapus</button></li>`).join('')
+        : '<li class="empty">Belum ada riwayat. Pilih bulan di halaman <a href="#analisis">Analisis</a> dan hasilnya tersimpan di sini.</li>';
+}
+
+function removeHistory(keep, message) {
+    const before = readHistory();
+    writeHistory(before.filter(keep));
+    renderHistory();
+    toast(message, () => { writeHistory(before); renderHistory(); });
+}
+
+/* ---------- Laporan ---------- */
+
+function reportRows() {
+    const b = data.terbaik;
+    return [
+        ["Ijtima'", dateTimeWib(data.ijtima)],
+        ['Tanggal rukyat', longDate(data.tanggal_rukyat)],
+        ['Lokasi acuan', b.nama],
+        ['Matahari terbenam', clock(b.maghrib, b.utc_offset)],
+        ['Tinggi hilal', deg(b.tinggi)],
+        ['Elongasi', deg(b.elongasi)],
+        ['Umur hilal', age(b.umur)],
+        ['Iluminasi', `${num(b.iluminasi)}%`],
+        ['Mukuts', lag(b)],
+    ];
+}
+
+async function copyReport() {
+    const text = [
+        '*HILAL CHECKER*', `*${headline()}*`, '',
+        ...reportRows().map(([k, v]) => `${k}: ${v}`), '',
+        summary(), '', '_Hasil hisab, bukan keputusan resmi. Data: NASA JPL DE421_',
+    ].join('\n');
+    try {
+        await navigator.clipboard.writeText(text);
+    } catch {
+        // Clipboard API hanya ada di HTTPS/localhost.
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.cssText = 'position:fixed;opacity:0';
+        document.body.append(area);
+        area.select();
+        const ok = document.execCommand('copy');
+        area.remove();
+        if (!ok) { toast('Gagal menyalin. Izinkan akses clipboard di browser.'); return; }
+    }
+    toast('Laporan disalin. Tempel di WhatsApp atau aplikasi lain.');
+}
+
+async function downloadPdf() {
+    const btn = $('pdfBtn');
+    btn.disabled = true;
+    btn.textContent = 'Menyiapkan PDF…';
+    try {
+        if (!window.jspdf) await loadScript(JSPDF_URL);
+        buildPdf(new window.jspdf.jsPDF('p', 'mm', 'a4')).save(`Laporan-Hilal-${data.id}.pdf`);
+    } catch (err) {
+        toast(err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Unduh PDF';
+    }
+}
+
+function buildPdf(doc) {
+    // Font bawaan jsPDF tidak punya tanda minus Unicode.
+    const write = (text, x, y, opt) => doc.text(typeof text === 'string' ? text.replace(/−/g, '-').replace(/\u00a0/g, ' ') : text, x, y, opt);
+    const font = (size, style = 'normal', color = [16, 38, 45]) => {
+        doc.setFont('helvetica', style);
+        doc.setFontSize(size);
+        doc.setTextColor(...color);
+    };
+    doc.setFillColor(15, 79, 92);
+    doc.rect(0, 0, 210, 32, 'F');
+    font(18, 'bold', [255, 255, 255]);
+    write('Hilal Checker', 20, 16);
+    font(10, 'normal', [255, 255, 255]);
+    write('Laporan hisab visibilitas hilal, Dibalik Data', 20, 23);
+
+    font(15, 'bold');
+    const title = doc.splitTextToSize(headline().replace(/\u00a0/g, ' '), 170);
+    write(title, 20, 47);
+    let y = 47 + title.length * 7;
+    font(10.5, 'normal', [75, 98, 106]);
+    const lead = doc.splitTextToSize(summary(), 170);
+    write(lead, 20, y);
+    y += lead.length * 5 + 8;
+
+    doc.setDrawColor(211, 222, 225);
+    reportRows().forEach(([k, v]) => {
+        font(10.5, 'normal', [75, 98, 106]);
+        write(k, 20, y);
+        font(10.5, 'bold');
+        write(v, 80, y);
+        doc.line(20, y + 2.5, 190, y + 2.5);
+        y += 8;
+    });
+
+    y += 8;
+    font(12, 'bold');
+    write('Sepuluh lokasi teratas', 20, y);
+    y += 7;
+    const columns = [20, 85, 115, 145, 190];
+    const line = (cells, style) => {
+        font(9.5, style);
+        cells.forEach((c, i) => write(c, columns[i], y, i === 4 ? { align: 'right' } : undefined));
+        doc.line(20, y + 2, 190, y + 2);
+        y += 6.5;
+    };
+    line(['Lokasi', 'Tinggi', 'Elongasi', 'Maghrib', 'Kriteria'], 'bold');
+    data.kota.slice(0, 10).forEach((r) => line(
+        [r.nama, deg(r.tinggi), deg(r.elongasi), clock(r.maghrib, r.utc_offset), r.lolos ? 'Memenuhi' : 'Belum'], 'normal'));
+
+    font(8.5, 'normal', [75, 98, 106]);
+    write('Hasil hisab, bukan keputusan resmi. Data: NASA JPL DE421. Kriteria MABIMS: tinggi 3°, elongasi 6,4°.', 20, 278);
+    const printed = new Date().toLocaleString('id-ID', { timeZone: WIB, dateStyle: 'long', timeStyle: 'short' });
+    write(`Dicetak ${printed} WIB. © 2026 Riyandi Muhamad Rizki`, 20, 283);
+    return doc;
+}
+
+/* ---------- Mulai ---------- */
+
+window.addEventListener('hashchange', route);
+$('themeBtn').addEventListener('click', toggleTheme);
+$('targetBulan').addEventListener('change', (e) => analyse(e.target.value));
+$('cariForm').addEventListener('submit', search);
+$('pdfBtn').addEventListener('click', downloadPdf);
+$('salinBtn').addEventListener('click', copyReport);
+$('semuaBtn').addEventListener('click', () => { showAll = !showAll; renderTable(); });
+$('kota').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-i]');
+    if (!btn) return;
+    const row = data.kota[btn.dataset.i];
+    showSpot(row, row.nama);
+    document.querySelector('.map-block').scrollIntoView({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+});
+$('riwayat').addEventListener('click', (e) => {
+    const { open, del } = e.target.dataset;
+    if (open) {
+        location.hash = '#analisis';
+        analyse(open);
+    } else if (del) {
+        removeHistory((x) => String(x.id) !== del, 'Riwayat dihapus.');
+    }
+});
+$('bersihkanBtn').addEventListener('click', () => removeHistory(() => false, 'Semua riwayat dihapus.'));
+
+tick();
+setInterval(tick, 1000);
+route();
+start();

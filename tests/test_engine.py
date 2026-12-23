@@ -1,0 +1,81 @@
+"""Jalankan dengan: python -m unittest discover tests"""
+import os
+import sys
+import unittest
+from datetime import date
+
+import numpy as np
+from skyfield import almanac
+from skyfield.api import wgs84
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import engine
+from app import app
+
+
+class EngineTest(unittest.TestCase):
+    def test_matches_skyfield(self):
+        """Jalur cepat numpy harus sama dengan perhitungan langsung Skyfield."""
+        for target in ('1447-09', '1447-10', '1447-12', '1448-09'):
+            index = engine.parse_month(target)
+            d = engine.observation_date(index)
+            for lat, lon in ((5.894, 95.319), (-6.824, 107.616), (-8.499, 140.404)):
+                got = engine.analyse_location(lat, lon, target)
+                topos = wgs84.latlon(lat, lon)
+                t0, t1 = engine.ts.utc(d.year, d.month, d.day, 5), engine.ts.utc(d.year, d.month, d.day, 15)
+                times, ups = almanac.find_discrete(t0, t1, almanac.sunrise_sunset(engine.eph, topos))
+                sunset = [t for t, up in zip(times, ups) if up == 0][0]
+                alt, az, _ = (engine.earth + topos).at(sunset).observe(engine.moon).apparent().altaz()
+                self.assertAlmostEqual(got['tinggi'], alt.degrees, delta=0.02)
+                self.assertAlmostEqual(got['azimut_bulan'], az.degrees, delta=0.02)
+                sets, ups = almanac.find_discrete(
+                    sunset, engine.ts.tt_jd(sunset.tt + 0.4),
+                    almanac.risings_and_settings(engine.eph, engine.moon, topos, radius_degrees=0.2667))
+                lag = [(t.tt - sunset.tt) * 1440 for t, up in zip(sets, ups) if up == 0]
+                self.assertAlmostEqual(got['mukuts'], lag[0] if lag else 0, delta=1.1)
+
+    def test_month_starts(self):
+        """Tanggal 1 yang ditetapkan pemerintah Indonesia."""
+        for target, expected in (
+            ('1446-09', date(2025, 3, 1)), ('1446-10', date(2025, 3, 31)),
+            ('1446-12', date(2025, 5, 28)), ('1447-09', date(2026, 2, 19)),
+            ('1447-10', date(2026, 3, 21)), ('1445-09', date(2024, 3, 12)),
+            ('1445-10', date(2024, 4, 10)),
+        ):
+            self.assertEqual(engine.month_start(engine.parse_month(target)), expected, target)
+
+    def test_early_morning_conjunction_uses_wib_date(self):
+        data = engine.analyse(engine.parse_month('1447-12'))
+        self.assertEqual(data['tanggal_rukyat'], '2026-05-17')
+        self.assertGreater(data['terbaik']['tinggi'], 3)
+
+    def test_hijri_days_are_continuous(self):
+        for offset in range(0, 400):
+            d = date.fromordinal(date(2026, 1, 1).toordinal() + offset)
+            self.assertIn(engine.hijri_date(d)['hari'], range(1, 31))
+
+
+class ApiTest(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_ok(self):
+        for url in ('/', '/api/months', '/api/predict', '/api/predict?target=ramadhan_1447',
+                    '/api/location?lat=-6.8&lon=107.6'):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_repeatable(self):
+        url = '/api/location?lat=5.9&lon=95.3&target=1447-10'
+        self.assertEqual(self.client.get(url).json, self.client.get(url).json)
+
+    def test_bad_input(self):
+        for url in ('/api/predict?target=x', '/api/predict?target=9999-01', '/api/predict?target=1447-13',
+                    '/api/location', '/api/location?lat=nan&lon=100', '/api/location?lat=50&lon=0'):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 400, url)
+            self.assertIn('error', res.json)
+
+
+if __name__ == '__main__':
+    unittest.main()

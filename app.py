@@ -1,41 +1,48 @@
-from flask import Flask, render_template, jsonify, request
-from engine import run_full_engine, get_location_data
+import math
+import os
+
+from flask import Flask, jsonify, render_template, request
+
+import engine
 
 app = Flask(__name__)
+
+
+@app.errorhandler(engine.TargetError)
+def handle_target_error(err):
+    return jsonify({'status': 'error', 'error': str(err)}), 400
+
+
+@app.errorhandler(500)
+def handle_server_error(err):
+    return jsonify({'status': 'error', 'error': 'Perhitungan gagal di server.'}), 500
+
 
 @app.route('/')
 def home():
     return render_template('index.html')
 
+
+@app.route('/api/months')
+def months():
+    return jsonify({'status': 'success', 'data': engine.list_months()})
+
+
 @app.route('/api/predict')
 def predict():
-    # Menangkap pilihan "Time Machine" dari Frontend
-    target_bulan = request.args.get('target', 'auto')
-    data, is_cached = run_full_engine(target=target_bulan)
-    return jsonify({
-        'status': 'success',
-        'is_cached': is_cached,
-        'data': data
-    })
+    index = engine.resolve(request.args.get('target', 'auto'))
+    return jsonify({'status': 'success', 'data': engine.analyse(index)})
+
 
 @app.route('/api/location')
 def predict_location():
-    try:
-        # Menangkap request koordinat dari frontend
-        lat = float(request.args.get('lat', 0))
-        lon = float(request.args.get('lon', 0))
-        target_bulan = request.args.get('target', 'auto')
-        
-        # Jalankan mesin hitung khusus lokasi
-        data = get_location_data(lat, lon, target_bulan)
-        return jsonify(data)
-    
-    except Exception as e:
-        import traceback
-        traceback.print_exc() # Print ke terminal VS Code kalau error
-        return jsonify({"error": f"Backend Error: {str(e)}"}), 500
+    lat = request.args.get('lat', type=float)
+    lon = request.args.get('lon', type=float)
+    if lat is None or lon is None or not (math.isfinite(lat) and math.isfinite(lon)):
+        raise engine.TargetError('Parameter lat dan lon wajib berupa angka.')
+    data = engine.analyse_location(lat, lon, request.args.get('target', 'auto'))
+    return jsonify({'status': 'success', 'data': data})
+
 
 if __name__ == '__main__':
-    import os
-    port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=5000)
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))
