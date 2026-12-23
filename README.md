@@ -1,34 +1,57 @@
-# HILAL-CHECKER 🌙
-**Predictive Astronomy Engine | Professional Analytics by Dibalik Data**
+# Hilal Checker
 
-[![Live Demo](https://img.shields.io/badge/demo-live-brightgreen)](https://riyandimuhamad.pythonanywhere.com)
-[![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
-[![Flask](https://img.shields.io/badge/Framework-Flask-lightgrey)](https://flask.palletsprojects.com/)
+Aplikasi web untuk menghitung visibilitas hilal di Indonesia menurut kriteria MABIMS (tinggi minimal 3°, elongasi minimal 6,4°), memakai efemeris NASA JPL DE421.
 
-HILAL-CHECKER adalah aplikasi berbasis web yang dirancang untuk mensimulasikan visibilitas hilal di seluruh wilayah Indonesia dengan tingkat presisi tinggi. Aplikasi ini mengintegrasikan data astronomi NASA dengan kriteria visibilitas MABIMS terbaru (3° & 6.4°).
+Demo: [riyandimuhamad.pythonanywhere.com](https://riyandimuhamad.pythonanywhere.com)
 
-## 🚀 Live Demo
-Aplikasi dapat diakses secara publik pada tautan berikut:
-👉 [**riyandimuhamad.pythonanywhere.com**](https://riyandimuhamad.pythonanywhere.com)
+## Fitur
+- Kesimpulan awal bulan untuk 13 bulan hijriah mendatang dan 12 bulan yang sudah lewat.
+- Diagram posisi Bulan dan Matahari di ufuk barat saat Maghrib.
+- Peta sebaran, tabel 42 lokasi, dan perhitungan untuk titik mana pun di Indonesia.
+- Laporan PDF, salinan teks untuk WhatsApp, dan riwayat yang tersimpan di browser.
+- Tema terang dan gelap, tampilan menyesuaikan layar ponsel.
 
-## ✨ Fitur Utama
-- **High-Precision Astronomy**: Menggunakan data ephemeris **NASA JPL DE421** untuk kalkulasi posisi Bulan dan Matahari yang sangat akurat.
-- **MABIMS Compliance**: Implementasi otomatis kriteria visibilitas terbaru (Tinggi Hilal 3° & Elongasi 6.4°).
-- **Global Mapping & Specific Search**: Visualisasi peta interaktif dengan Leaflet JS dan fitur pencarian titik observasi spesifik (Contoh: Bosscha, Garut).
-- **Professional Analytics Dashboard**: Tampilan data real-time meliputi Ijtima', Umur Bulan, Iluminasi, dan Mukuts.
-- **Enterprise Reporting**: Ekspor hasil analisis ke dalam dokumen PDF resmi dengan format Kop Surat profesional.
-- **Social Integration**: Fitur "Salin Laporan" yang diformat khusus untuk berbagi hasil analisis ke WhatsApp secara rapi.
-- **History Management**: Fitur riwayat analisis lokal untuk melacak hasil kalkulasi sebelumnya.
+## Menjalankan secara lokal
+Butuh Python 3.10 sampai 3.13.
 
-## 🛠️ Teknologi yang Digunakan
-- **Backend**: Python (Flask)
-- **Astronomy Engine**: Skyfield Library
-- **Database Ephemeris**: NASA JPL DE421
-- **Frontend**: Tailwind CSS, JavaScript (ES6+)
-- **Interactive Maps**: Leaflet JS
-- **Export Engine**: jsPDF & html2canvas
+```bash
+git clone https://github.com/riyandimuhamad/HILAL-CHECKER.git
+cd HILAL-CHECKER
+python -m venv venv
+venv\Scripts\activate        # Linux/macOS: source venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
 
-## ⚙️ Cara Menjalankan (Lokal)
-1. Clone repositori ini:
-   ```bash
-   git clone [https://github.com/riyandimuhamad/HILAL-CHECKER.git](https://github.com/riyandimuhamad/HILAL-CHECKER.git)
+Buka http://localhost:5000. Port dapat diubah lewat variabel lingkungan `PORT`.
+
+## Deploy ke Vercel
+1. Push repositori ini ke GitHub.
+2. Buka [vercel.com/new](https://vercel.com/new), masuk dengan GitHub, lalu impor repositori ini.
+3. Biarkan semua pengaturan bawaan (framework: Flask) dan pilih **Deploy**.
+
+Konfigurasinya ada di `vercel.json`, versi Python di `.python-version`. Berkas di `public/` dilayani CDN Vercel.
+
+## Pengujian
+```bash
+python -m unittest discover tests
+```
+
+Tes membandingkan mesin hitung dengan Skyfield secara langsung dan dengan tanggal awal bulan ketetapan pemerintah tahun 1445 sampai 1447 H.
+
+## Metode
+- Rukyat dihitung pada petang tanggal terjadinya ijtima' menurut WIB.
+- Tinggi hilal toposentris tanpa refraksi, elongasi geosentris, ketinggian tempat 0 meter.
+- Bila tidak ada lokasi yang memenuhi kedua syarat, bulan berjalan digenapkan 30 hari.
+
+Hasil aplikasi ini adalah hisab, bukan keputusan resmi. Penetapan resmi mengikuti sidang isbat Kementerian Agama.
+
+## API
+| Endpoint | Parameter | Isi |
+| --- | --- | --- |
+| `/api/months` | | Daftar bulan dan tanggal hijriah hari ini |
+| `/api/predict` | `target` (`auto` atau `1448-09`) | Hasil nasional, tabel kota, grid peta |
+| `/api/location` | `lat`, `lon`, `target` | Hasil untuk satu titik |
+
+## Teknologi
+Flask, Skyfield, NumPy, Leaflet, OpenStreetMap, jsPDF. Tutupan awan dari Open-Meteo.
