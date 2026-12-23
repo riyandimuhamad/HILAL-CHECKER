@@ -258,7 +258,7 @@ function stageText() {
     switch (view.phase) {
         case 'awal': return {
             title: `Kapan 1 ${esc(data.bulan)}?`,
-            text: 'Ikuti lima langkah perhitungannya, dari posisi Bulan sampai ketemu tanggalnya. Hasilnya perkiraan, dengan kriteria yang sama seperti yang dipakai pemerintah.',
+            text: 'Ikuti lima langkah perhitungannya, dari posisi Bulan sampai ketemu tanggalnya. Hasilnya perkiraan, dengan kriteria MABIMS yang disepakati Brunei, Indonesia, Malaysia, dan Singapura.',
             actions: [['Mulai perhitungan', 1, 'btn-main'], ['Langsung ke hasil', 'hasil', '']],
         };
         case 1: return {

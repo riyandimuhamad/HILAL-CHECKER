@@ -97,8 +97,9 @@
                 <h2>Dari mana angkanya</h2>
                 <dl class="rows">
                     <div><dt>Data</dt><dd>Posisi Matahari dan Bulan dari efemeris NASA JPL DE421.</dd></div>
-                    <div><dt>Metode</dt><dd>Hisab hakiki: posisi Bulan dihitung untuk 42 kota pada saat Matahari terbenam di kota itu, memakai pustaka Skyfield.</dd></div>
-                    <div><dt>Kriteria</dt><dd>MABIMS, yang dipakai pemerintah Indonesia: tinggi hilal minimal 3° dan elongasi minimal 6,4°.</dd></div>
+                    <div><dt>Metode</dt><dd>Hisab hakiki: posisi Bulan dihitung di 42 lokasi pada saat Matahari terbenam di sana, memakai pustaka Skyfield.</dd></div>
+                    <div><dt>Lokasi</dt><dd>Hampir semua ibu kota provinsi dan beberapa titik lain, seperti Sabang, Pelabuhan Ratu, dan Bosscha. Daftarnya disusun untuk aplikasi ini, bukan daftar resmi titik rukyat pemerintah.</dd></div>
+                    <div><dt>Kriteria</dt><dd>MABIMS, kesepakatan Menteri Agama Brunei Darussalam, Indonesia, Malaysia, dan Singapura: tinggi hilal minimal 3° dan elongasi minimal 6,4°.</dd></div>
                     <div><dt>Status hasil</dt><dd>Perkiraan. Untuk Ramadhan, Syawal, dan Zulhijjah, tanggal resmi diputuskan dalam sidang isbat Kementerian Agama setelah laporan rukyat masuk.</dd></div>
                     <div id="cocok" hidden><dt>Perbandingan</dt><dd></dd></div>
                 </dl>
@@ -159,15 +160,17 @@
 
         <section id="view-tentang" data-view="tentang" class="wrap page about" hidden>
             <h1>Tentang perhitungan ini</h1>
-            <p>Hilal Checker menghitung posisi Bulan saat Matahari terbenam pada hari terjadinya ijtima', lalu membandingkannya dengan kriteria MABIMS yang dipakai di Indonesia.</p>
+            <p>Hilal Checker menghitung posisi Bulan saat Matahari terbenam pada hari terjadinya ijtima', lalu membandingkannya dengan kriteria MABIMS.</p>
             <h2>Kriteria MABIMS</h2>
+            <p>MABIMS adalah forum Menteri Agama Brunei Darussalam, Indonesia, Malaysia, dan Singapura. Kriterianya disepakati bersama, tetapi tiap negara menetapkan awal bulannya sendiri. Aplikasi ini menghitung lokasi di Indonesia.</p>
             <p>Hilal dianggap mungkin terlihat bila tingginya paling sedikit 3° dan elongasinya paling sedikit 6,4°. Kedua syarat harus terpenuhi di lokasi yang sama. Bila tidak ada satu pun lokasi yang memenuhi, bulan berjalan digenapkan 30 hari (istikmal).</p>
             <h2>Cara menghitung</h2>
             <ul>
                 <li>Posisi Matahari dan Bulan diambil dari efemeris NASA JPL DE421 melalui pustaka Skyfield.</li>
                 <li>Tinggi hilal bersifat toposentris (dilihat dari permukaan Bumi), tanpa koreksi refraksi, dengan ketinggian tempat 0 meter.</li>
                 <li>Elongasi bersifat geosentris (dilihat dari pusat Bumi).</li>
-                <li>Kesimpulan nasional memakai 42 kota dan lokasi rukyat. Garis peta memakai grid 0,5°.</li>
+                <li>Kesimpulan nasional memakai 42 lokasi yang dipilih untuk aplikasi ini. Koordinatnya sudah dicocokkan dengan basis data GeoNames, dengan selisih paling jauh sekitar 7,5 km.</li>
+                <li>Garis peta memakai grid 0,5°.</li>
                 <li>Tanggal hijriah di halaman ini mengikuti hisab yang sama dan berganti pada tengah malam.</li>
             </ul>
             <h2>Batasan</h2>

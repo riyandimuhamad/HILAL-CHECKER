@@ -35,15 +35,24 @@ Tujuannya:
 | --- | --- |
 | Posisi Matahari, Bulan, Bumi | Efemeris NASA JPL DE421 (`de421.bsp`) |
 | Pustaka astronomi | Skyfield |
-| Kriteria | MABIMS: tinggi hilal minimal 3° dan elongasi minimal 6,4° |
-| Lokasi | 42 kota dan lokasi rukyat, ditambah grid 0,5° untuk garis di peta |
+| Kriteria | MABIMS, kesepakatan Menteri Agama Brunei Darussalam, Indonesia, Malaysia, dan Singapura: tinggi hilal minimal 3° dan elongasi minimal 6,4° |
+| Lokasi | 42 kota dan titik pengamatan, ditambah grid 0,5° untuk garis di peta |
 
 Ketentuan yang dipakai:
 
 - **Tinggi hilal** bersifat toposentris, yaitu dilihat dari permukaan Bumi, tanpa koreksi refraksi, dengan ketinggian tempat 0 meter.
 - **Elongasi** bersifat geosentris, yaitu dilihat dari pusat Bumi.
 - **Hari rukyat** adalah tanggal terjadinya ijtima' menurut WIB.
+- **Kriteria MABIMS** disepakati bersama oleh empat negara, tetapi tiap negara menetapkan awal bulannya sendiri. Aplikasi ini hanya menghitung lokasi di Indonesia.
 - **Kedua syarat** harus terpenuhi di lokasi yang sama. Satu lokasi sudah cukup.
+
+### Asal data 42 lokasi
+
+Daftarnya ada di `KOTA` dalam `engine.py` dan disusun untuk aplikasi ini. Ini bukan daftar resmi titik rukyat Kementerian Agama.
+
+- **Pilihan lokasi:** 36 ibu kota provinsi, ditambah Ternate, Sabang, Tuapejat (Mentawai), Pelabuhan Ratu, Bosscha (Lembang), dan Garut. Jawa Barat diwakili Bosscha, Pelabuhan Ratu, dan Garut, sedangkan Maluku Utara diwakili Ternate.
+- **Pemeriksaan koordinat:** dicocokkan dengan [GeoNames](https://www.geonames.org) lewat API geocoding Open-Meteo pada Desember 2026. Selisihnya paling jauh sekitar 7,5 km. Bosscha tidak tercatat di sana, jadi dibandingkan dengan Lembang (1,4 km).
+- **Pengaruh selisih:** pada uji di Padang dan Palembang untuk Sya'ban 1448 H, menggeser titik sejauh 7,5 km mengubah tinggi dan elongasi paling banyak 0,01°.
 
 ## 3. Langkah perhitungan
 
@@ -267,6 +276,7 @@ Kesalahan versi lama yang sudah diperbaiki:
 | Peta | Leaflet, OpenStreetMap |
 | Pencarian tempat | Nominatim |
 | Tutupan awan | Open-Meteo |
+| Pembanding koordinat | GeoNames |
 | Adegan 3D | [Three.js](https://threejs.org) |
 | Gambar Bumi dan Bulan | [Contoh Three.js](https://github.com/mrdoob/three.js/tree/r170/examples/textures/planets) |
 | Laporan PDF | jsPDF |

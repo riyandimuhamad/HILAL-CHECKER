@@ -38,6 +38,7 @@ LON_RANGE = (94.0, 142.0)
 GRID_STEP = 0.5
 
 # nama, lintang, bujur, selisih jam dari UTC
+# Dipilih untuk aplikasi ini (bukan daftar resmi), koordinat dicocokkan dengan GeoNames.
 KOTA = [
     ('Sabang', 5.894, 95.319, 7), ('Banda Aceh', 5.548, 95.324, 7), ('Medan', 3.595, 98.672, 7),
     ('Tuapejat, Mentawai', -2.036, 99.588, 7), ('Padang', -0.947, 100.417, 7),
