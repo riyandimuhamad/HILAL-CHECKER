@@ -1,6 +1,6 @@
 # Hilal Checker
 
-Aplikasi web untuk menghitung visibilitas hilal di Indonesia menurut kriteria MABIMS (tinggi minimal 3°, elongasi minimal 6,4°), memakai efemeris NASA JPL DE421.
+Aplikasi web untuk menghitung visibilitas hilal di Indonesia menurut kriteria MABIMS, kesepakatan Brunei Darussalam, Indonesia, Malaysia, dan Singapura (tinggi minimal 3°, elongasi minimal 6,4°), memakai efemeris NASA JPL DE421.
 
 Demo: [riyandimuhamad.pythonanywhere.com](https://riyandimuhamad.pythonanywhere.com)
 

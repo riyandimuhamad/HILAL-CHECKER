@@ -176,6 +176,7 @@ th:last-child, td:last-child { padding-right: 0; }
 .history strong { display: block; font-weight: 600; }
 .history span, .history .empty { color: var(--muted); }
 .history .empty { display: block; padding-block: 32px; }
+.about p + p { margin-top: 12px; }
 .about h2 { font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; margin: 40px 0 8px; }
 .about p, .about ul { max-width: 66ch; }
 .about h1 + p { margin-top: 20px; font-size: 1.125rem; }
