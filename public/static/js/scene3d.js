@@ -5,6 +5,7 @@ import { buildSpace as buildReal, EARTH_R, MOON_R, SUN_R } from './angkasa.js';
 const RAD = Math.PI / 180;
 const R = 30; // jari-jari kubah langit; pengamat di titik pusat
 const ARC = 28;
+const BACK = 20; // jarak kamera di belakang pengamat
 
 const COLOR = { moon: 0xfff6dd, sun: 0xffc77d, elong: 0xb9d0ff, line: 0xffffff };
 
@@ -88,7 +89,9 @@ function skyDome() {
             void main() { dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
         fragmentShader: `varying vec3 dir; uniform vec3 sunDir; uniform float dusk;
             void main() {
-                float h = asin(clamp(dir.y, 0.0, 1.0)) / 1.5708;
+                float up = asin(clamp(dir.y, 0.0, 1.0)) / 1.5708;
+                // Warna dipadatkan ke beberapa derajat di atas ufuk, seperti adegan 2D.
+                float h = min(up * 4.5, 1.0);
                 vec3 top = vec3(.055, .102, .188), mid = vec3(.165, .255, .40), low = vec3(.43, .42, .53), rim = vec3(.87, .63, .42);
                 vec3 c = mix(rim, low, smoothstep(0.0, .10, h));
                 c = mix(c, mid, smoothstep(.06, .28, h));
@@ -97,7 +100,7 @@ function skyDome() {
                 c = mix(mix(mid, top, smoothstep(0.0, .6, h)), c, .25 + .75 * pow(west, 1.5));
                 c += vec3(1.0, .72, .38) * .16 * pow(west, 14.0) * (1.0 - smoothstep(0.0, .16, h));
                 c = mix(c, vec3(.043, .078, .141), dusk * .6);
-                gl_FragColor = vec4(c, 1.0 - smoothstep(.45, .85, h));
+                gl_FragColor = vec4(c, 1.0 - smoothstep(.45, .85, up));
             }`,
     });
     return new THREE.Mesh(new THREE.SphereGeometry(R * 1.02, 64, 32, 0, Math.PI * 2, 0, Math.PI / 2), material);
@@ -118,14 +121,14 @@ function buildHorizon() {
     for (let az = 0; az < 360; az += 10) ticks.push(direction(0, az), direction(0, az, R * (az % 90 ? 0.97 : 0.93)));
     const tickLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ticks), lineMaterial(COLOR.line, 0.55));
 
-    const observer = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 16), new THREE.MeshBasicMaterial({ color: COLOR.line }));
+    const observer = new THREE.Mesh(new THREE.SphereGeometry(0.085, 24, 16), new THREE.MeshBasicMaterial({ color: COLOR.line }));
 
     const limit = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({
         color: COLOR.line, transparent: true, opacity: 0.7, dashSize: 0.3, gapSize: 0.4,
     }));
-    const sunBall = new THREE.Mesh(new THREE.SphereGeometry(0.62, 32, 24), new THREE.MeshBasicMaterial({ color: COLOR.sun }));
+    const sunBall = new THREE.Mesh(new THREE.SphereGeometry(R * 0.83 * RAD, 32, 24), new THREE.MeshBasicMaterial({ color: COLOR.sun }));
     const moonBall = new THREE.Sprite(new THREE.SpriteMaterial({ map: crescentTexture(), depthTest: false }));
-    moonBall.scale.setScalar(1.7);
+    moonBall.scale.setScalar(0.85);
     moonBall.renderOrder = 3;
 
     const height = new Wedge(COLOR.moon);
@@ -185,8 +188,9 @@ export function createScene(host) {
     let model = null;
     let key = '';
     let width = 0, height = 0;
+    let userZoom = 1;
 
-    function tag(name, position, html, side = 1, dy = 0) {
+    function tag(name, position, html, side = 1, dy = 0, gap = 26) {
         const el = tags[name] ||= Object.assign(document.createElement('div'), { className: 'tag' });
         if (!el.parentNode) host.append(el);
         const p = position.clone().project(camera);
@@ -197,7 +201,7 @@ export function createScene(host) {
         if (el.innerHTML !== html) el.innerHTML = html;
         // Label ditahan supaya tidak terpotong tepi layar.
         const w = el.offsetWidth;
-        const left = side === 0 ? x - w / 2 : side < 0 ? x - w - 26 : x + 26;
+        const left = side === 0 ? x - w / 2 : side < 0 ? x - w - gap : x + gap;
         const kept = Math.max(8, Math.min(width - w - 8, left));
         el.style.textAlign = side < 0 ? 'right' : '';
         el.style.transform = `translate(${kept}px, ${y}px) translateY(-50%)`;
@@ -207,10 +211,22 @@ export function createScene(host) {
 
     function screenRadius(body, radius) {
         const distance = camera.position.distanceTo(body.position);
-        return radius / (distance * Math.tan(camera.fov * RAD / 2)) * height / 2;
+        return radius / (distance * Math.tan(camera.fov * RAD / 2)) * height / 2 * camera.zoom;
+    }
+
+    const centerY = () => (model.narrow ? 320 : model.horizon * 0.78);
+
+    /* Skala adegan ufuk: seperti versi 2D, hilal selalu muat di atas ufuk. */
+    function pixelsPerRadian() {
+        const room = centerY() - (model.narrow ? 200 : 130);
+        return room / (Math.max(6, model.peak + 0.8, model.narrow ? -model.peak * 1.55 : 0) * RAD * R / (R + BACK));
     }
 
     function resetCamera() {
+        userZoom = 1;
+        controls.rotateSpeed = 1;
+        controls.minAzimuthAngle = -Infinity;
+        controls.maxAzimuthAngle = Infinity;
         if (model.realistic) {
             // Dilihat dari sisi senja, supaya tempat pengamat menghadap kamera.
             // Di layar sempit kamera mundur sampai Matahari dan Bumi sama-sama muat.
@@ -225,11 +241,19 @@ export function createScene(host) {
             controls.minPolarAngle = 0.15;
             controls.maxPolarAngle = Math.PI - 0.15;
         } else {
+            // Kamera di belakang pengamat, menghadap titik ufuk di antara Matahari dan Bulan.
             const az = (model.sunAz + model.moonAz) / 2;
-            controls.target.copy(direction(0, az, R * 0.62)).setY(1.4);
-            camera.position.copy(direction(0, az + 172, R * (model.narrow ? 1.25 : 0.55))).setY(model.narrow ? 6 : 7);
-            controls.minPolarAngle = 0.2;
-            controls.maxPolarAngle = Math.PI / 2 - 0.015;
+            const drop = (model.narrow ? 75 : 250) / pixelsPerRadian();
+            controls.target.copy(direction(0, az));
+            camera.position.copy(direction(0, az + 180, BACK)).setY(drop / (1 / BACK - 1 / (R + BACK)));
+            // Sudut hilal hanya beberapa derajat, jadi putaran dibatasi supaya tetap terbaca.
+            const swing = (model.narrow ? 6 : 10) * RAD;
+            controls.rotateSpeed = 0.12;
+            controls.minPolarAngle = Math.PI / 2 - (model.narrow ? 3 : 4) * RAD;
+            controls.maxPolarAngle = Math.PI / 2 - 0.004;
+            const facing = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).theta;
+            controls.minAzimuthAngle = facing - swing;
+            controls.maxAzimuthAngle = facing + swing;
         }
         controls.update();
     }
@@ -245,16 +269,30 @@ export function createScene(host) {
         }
         // Pusat pandangan digeser ke bagian langit, menjauh dari teks.
         const orbiting = model.space || model.realistic;
+        camera.fov = orbiting ? 34 : 2 * Math.atan(h / 2 / pixelsPerRadian()) / RAD;
         const cx = orbiting ? w * (model.narrow ? 0.5 : 0.55) : model.narrow ? w / 2 : w * 0.68;
-        const cy = model.narrow ? 270 : orbiting ? model.horizon * 0.62 : model.horizon * 0.78;
+        const cy = !orbiting ? centerY() : model.narrow ? 270 : model.horizon * 0.62;
         camera.setViewOffset(w, h, w / 2 - cx, h / 2 - cy, w, h);
         camera.updateProjectionMatrix();
+    }
+
+    /* Saat adegan ufuk diputar, pandangan melebar supaya pengamat tidak keluar layar. */
+    function fitObserver() {
+        if (model.space || model.realistic) return 1;
+        const p = new THREE.Vector3().applyMatrix4(camera.matrixWorldInverse);
+        const scale = pixelsPerRadian() / Math.max(0.1, -p.z);
+        // Di layar lebar, sisi kiri berisi teks.
+        const sideRoom = model.narrow ? width / 2 - 50 : p.x > 0 ? width * 0.32 - 90 : Math.max(120, width * 0.68 - 780);
+        const downRoom = model.narrow ? 76 : 252;
+        return Math.min(1, sideRoom / Math.abs(p.x * scale), downRoom / Math.abs(p.y * scale));
     }
 
     function render() {
         if (!model || !width) return;
         used = new Set();
         camera.updateMatrixWorld();
+        camera.zoom = userZoom * fitObserver();
+        camera.updateProjectionMatrix();
         if (model.realistic) {
             const height = model.height ? `, tinggi ${model.format(model.moonAlt)}` : '';
             tag('surya', real.sunBall.position, 'Matahari', 0, screenRadius(real.sunBall, SUN_R) + 14);
@@ -262,7 +300,7 @@ export function createScene(host) {
             tag('bumi', real.earth.position, 'Bumi', 0, screenRadius(real.earth, EARTH_R) + 16);
             const pin = real.pin.position;
             // Label tempat hanya tampil kalau sisinya menghadap kamera.
-            if (pin.dot(camera.position.clone().sub(pin)) > 0) tag('pengamat', pin, model.place, model.narrow ? 0 : -1, model.narrow ? -screenRadius(real.earth, EARTH_R) - 12 : 0);
+            if (pin.dot(camera.position.clone().sub(pin)) > 0) tag('pengamat', pin, `${model.place}<br>Hilal terbaik bulan ini`, model.narrow ? 0 : -1, model.narrow ? -screenRadius(real.earth, EARTH_R) - 24 : 0);
             if (model.elong && !model.space) tag('elong', real.moonBall.position, `Elongasi ${model.format(model.elongValue)}`, 0, screenRadius(real.moonBall, MOON_R) + 14);
         } else if (model.space) {
             tag('bumi', space.earth.position, 'Bumi', 0, screenRadius(space.earth, 1.7) + 14);
@@ -273,14 +311,19 @@ export function createScene(host) {
             const a = sun.clone().project(camera), b = moon.clone().project(camera);
             horizon.moonBall.material.rotation = Math.atan2(a.y - b.y, (a.x - b.x) * camera.aspect);
             const side = b.x < a.x ? -1 : 1;
-            if (model.names) tag('surya', sun, 'Matahari', -side, 4);
-            if (model.height) {
-                tag('bulan', moon, `<b>${model.format(model.moonAlt)}</b>${model.moonAlt < 0 ? 'Bulan sudah terbenam' : 'Tinggi Bulan'}`, side, -6);
+            const sunGap = screenRadius(horizon.sunBall, R * 0.83 * RAD) + 10;
+            const moonGap = screenRadius(horizon.moonBall, 0.37) + 10;
+            if (horizon.sunBall.visible) tag('surya', sun, 'Matahari', -side, 4, sunGap);
+            if (model.moon && !model.height) tag('bulan', moon, 'Bulan', side, 0, moonGap);
+            if (model.height && horizon.moonBall.visible) {
+                tag('bulan', moon, `<b>${model.format(model.moonAlt)}</b>${model.moonAlt < 0 ? 'Bulan sudah terbenam' : 'Tinggi Bulan'}`, side, -6, moonGap);
             }
-            if (model.elong) {
-                tag('elong', sun.clone().add(moon).multiplyScalar(model.narrow ? 0.13 : 0.2), `Elongasi ${model.format(model.elongValue)}`, -side);
+            if (model.elong && horizon.elong.group.visible) {
+                // Di tengah garis bila cukup longgar, selain itu di bawah label Matahari.
+                const roomy = Math.abs(a.y - b.y) / 2 * height > 90;
+                tag('elong', roomy ? sun.clone().add(moon).multiplyScalar(0.5) : sun, `Elongasi ${model.format(model.elongValue)}`, -side, roomy ? 0 : 40);
             }
-            if (model.limit) tag('batas', direction(model.minLimit, model.sunAz - side * 17), 'Batas tinggi 3°', 0, -20);
+            if (model.limit) tag('batas', direction(model.minLimit, model.sunAz - side * (model.narrow ? 6 : 8)), 'Batas tinggi 3°', 0, -20);
             tag('pengamat', new THREE.Vector3(), 'Pengamat', 0, 20);
             [['Barat', 270], ['Utara', 0], ['Timur', 90], ['Selatan', 180]].forEach(([name, az]) => {
                 tag(name, direction(0, az, R * 0.88), name, 0, 10);
@@ -309,12 +352,15 @@ export function createScene(host) {
             const sun = direction(model.sunAlt, model.sunAz), moon = direction(model.moonAlt, model.moonAz);
             horizon.sunBall.position.copy(sun);
             horizon.moonBall.position.copy(moon);
-            horizon.moonBall.visible = model.moon;
+            // Benda yang sudah jauh di bawah ufuk disembunyikan sebelum menabrak teks dan tombol.
+            const lowest = -(model.narrow ? 85 : 200) / (pixelsPerRadian() * R / (R + BACK)) / RAD;
+            horizon.sunBall.visible = model.sunAlt > lowest;
+            horizon.moonBall.visible = model.moon && model.moonAlt > lowest;
             horizon.dome.material.uniforms.sunDir.value.copy(sun).normalize();
             horizon.dome.material.uniforms.dusk.value = model.dusk;
-            horizon.height.group.visible = model.height;
+            horizon.height.group.visible = model.height && horizon.moonBall.visible;
             horizon.height.set(direction(0, model.moonAz), moon);
-            horizon.elong.group.visible = model.elong;
+            horizon.elong.group.visible = model.elong && horizon.moonBall.visible && horizon.sunBall.visible;
             horizon.elong.set(sun, moon);
             horizon.limit.visible = model.limit;
             canvas.setAttribute('aria-label', 'Model tiga dimensi langit dengan pengamat di tengah.');
@@ -332,10 +378,7 @@ export function createScene(host) {
     }
 
     function zoom(factor) {
-        const offset = camera.position.clone().sub(controls.target);
-        offset.setLength(THREE.MathUtils.clamp(offset.length() * factor, 8, 150));
-        camera.position.copy(controls.target).add(offset);
-        controls.update();
+        userZoom = THREE.MathUtils.clamp(userZoom / factor, 0.4, 4);
         render();
     }
 
@@ -344,7 +387,8 @@ export function createScene(host) {
         if (!turn) return;
         e.preventDefault();
         const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
-        s.theta += turn[0] * RAD;
+        if (!model.space && !model.realistic) turn.forEach((v, i) => { turn[i] = v / 4; });
+        s.theta = THREE.MathUtils.clamp(s.theta + turn[0] * RAD, controls.minAzimuthAngle, controls.maxAzimuthAngle);
         s.phi = THREE.MathUtils.clamp(s.phi + turn[1] * RAD, controls.minPolarAngle, controls.maxPolarAngle);
         camera.position.setFromSpherical(s).add(controls.target);
         controls.update();
