@@ -59,6 +59,22 @@ class EngineTest(unittest.TestCase):
         self.assertAlmostEqual(track['bulan'][zero][0], best['tinggi'], delta=0.01)
         self.assertAlmostEqual(track['elongasi'][zero], best['elongasi'], delta=0.01)
 
+    def test_range_limits(self):
+        for target in ('1420-01', '1470-12'):
+            data = engine.analyse(engine.parse_month(target))
+            self.assertEqual(data['id'], target)
+            self.assertEqual(len(data['kota']), 42)
+        for target in ('1419-12', '1471-01'):
+            with self.assertRaises(engine.TargetError):
+                engine.parse_month(target)
+        months = engine.list_months()
+        self.assertEqual(months['tahun'], {'awal': 1420, 'akhir': 1470})
+        self.assertEqual(len(months['bulan']), 12)
+
+    def test_old_criteria_flag(self):
+        for target, old in (('1443-05', True), ('1443-06', False), ('1447-10', False)):
+            self.assertEqual(engine.analyse(engine.parse_month(target))['sebelum_kriteria'], old, target)
+
     def test_early_morning_conjunction_uses_wib_date(self):
         data = engine.analyse(engine.parse_month('1447-12'))
         self.assertEqual(data['tanggal_rukyat'], '2026-05-17')

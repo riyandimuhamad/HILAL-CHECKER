@@ -72,6 +72,9 @@ PENETAPAN = {
 }
 BULAN_ISBAT = (9, 10, 12)
 
+# Kriteria MABIMS 3 dan 6,4 derajat baru diterapkan di Indonesia mulai 2022 (1443 H).
+TAHUN_KRITERIA = 2022
+
 # Rentang animasi petang di lokasi terbaik, dalam menit dari Matahari terbenam.
 LINTASAN_MENIT = range(-10, 46)
 
@@ -265,17 +268,11 @@ def resolve(target):
 
 def list_months():
     today = today_wib()
-    upcoming = next_index(today)
-
-    def item(index):
-        return {'id': month_id(index), 'nama': month_name(index),
-                'tanggal': observation_date(index).isoformat()}
-
     return {
         'hari_ini': {'masehi': today.isoformat(), 'hijriah': hijri_date(today)},
-        'terdekat': month_id(upcoming),
-        'mendatang': [item(i) for i in range(upcoming, upcoming + 13)],
-        'lampau': [item(i) for i in range(upcoming - 1, upcoming - 13, -1)],
+        'terdekat': month_id(next_index(today)),
+        'bulan': list(BULAN_HIJRIAH),
+        'tahun': {'awal': MIN_YEAR, 'akhir': MAX_YEAR},
     }
 
 
@@ -318,6 +315,7 @@ def analyse(index):
         'terbaik': rows[0],
         'lintasan': evening_track(index, rows[0]),
         'sidang_isbat': index % 12 + 1 in BULAN_ISBAT,
+        'sebelum_kriteria': date.year < TAHUN_KRITERIA,
         'penetapan': PENETAPAN.get(month_id(index)),
         'kota': rows,
         'grid': {

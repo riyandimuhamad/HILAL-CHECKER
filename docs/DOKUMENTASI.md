@@ -46,12 +46,23 @@ Ketentuan yang dipakai:
 - **Kriteria MABIMS** disepakati bersama oleh empat negara, tetapi tiap negara menetapkan awal bulannya sendiri. Aplikasi ini hanya menghitung lokasi di Indonesia.
 - **Kedua syarat** harus terpenuhi di lokasi yang sama. Satu lokasi sudah cukup.
 
+### Rentang waktu
+
+| Bagian | Rentang |
+| --- | --- |
+| Data DE421 di `de421.bsp` | 28 Juli 1899 sampai 8 Oktober 2053 |
+| Bulan yang bisa dipilih | Muharram 1420 sampai Zulhijjah 1470 H (April 1999 sampai September 2048) |
+
+Rentang aplikasi diatur oleh `MIN_YEAR` dan `MAX_YEAR` di `engine.py`, dan pilihan tahun di halaman mengikutinya.
+
+Kriteria 3° dan 6,4° [baru dipakai di Indonesia mulai 2022](https://www.cnnindonesia.com/nasional/20220223192803-20-763150/kriteria-baru-kemenag-untuk-awal-bulan-hijriah-tinggi-hilal-3-derajat). Untuk bulan sebelum itu, aplikasi tetap memakai kriteria baru dan menampilkan catatan bahwa tanggal resmi saat itu bisa berbeda.
+
 ### Asal data 42 lokasi
 
 Daftarnya ada di `KOTA` dalam `engine.py` dan disusun untuk aplikasi ini. Ini bukan daftar resmi titik rukyat Kementerian Agama.
 
 - **Pilihan lokasi:** 36 ibu kota provinsi, ditambah Ternate, Sabang, Tuapejat (Mentawai), Pelabuhan Ratu, Bosscha (Lembang), dan Garut. Jawa Barat diwakili Bosscha, Pelabuhan Ratu, dan Garut, sedangkan Maluku Utara diwakili Ternate.
-- **Lokasi terbaik:** adegan dan rincian hasil memakai lokasi dengan posisi hilal terbaik pada bulan itu, sehingga tempatnya berganti. Untuk 25 bulan yang tersedia pada Desember 2026, lokasinya Sabang (11 bulan), Pelabuhan Ratu (8), dan Tuapejat (6).
+- **Lokasi terbaik:** adegan dan rincian hasil memakai lokasi dengan posisi hilal terbaik pada bulan itu, sehingga tempatnya berganti. Contohnya, dari Sya'ban 1447 sampai Sya'ban 1449 H lokasinya Sabang (11 bulan), Pelabuhan Ratu (8), dan Tuapejat (6).
 - **Pemeriksaan koordinat:** dicocokkan dengan [GeoNames](https://www.geonames.org) lewat API geocoding Open-Meteo pada Desember 2026. Selisihnya paling jauh sekitar 7,5 km. Bosscha tidak tercatat di sana, jadi dibandingkan dengan Lembang (1,4 km).
 - **Pengaruh selisih:** pada uji di Padang dan Palembang untuk Sya'ban 1448 H, menggeser titik sejauh 7,5 km mengubah tinggi dan elongasi paling banyak 0,01°.
 
@@ -78,7 +89,7 @@ Untuk contoh ini, 1 Sya'ban 1448 H jatuh pada Sabtu, 9 Januari 2027.
 
 Semua tanggal di aplikasi ini adalah perkiraan hisab. Tanggal resmi Ramadhan, Syawal, dan Zulhijjah diputuskan dalam sidang isbat Kementerian Agama setelah laporan rukyat diterima.
 
-Untuk ketiga bulan itu, halaman hasil menampilkan baris "Penetapan pemerintah". Isinya tanggal resmi bila sudah dicatat, atau "Menunggu sidang isbat" bila belum. Tanggal yang sudah dicatat:
+Untuk ketiga bulan itu, halaman hasil menampilkan baris "Penetapan pemerintah". Isinya tanggal resmi bila sudah dicatat, "Menunggu sidang isbat" untuk bulan yang akan datang, atau "Belum dicatat di aplikasi ini" untuk bulan yang sudah lewat. Tanggal yang sudah dicatat:
 
 | Bulan | Hasil aplikasi | Sidang isbat | Sumber |
 | --- | --- | --- | --- |
@@ -119,7 +130,7 @@ Kendali adegan:
 
 ### Fitur lain
 
-- Pilihan 25 bulan: 12 bulan lampau dan 13 bulan mendatang, dihitung otomatis dari tanggal hari ini.
+- Pilihan bulan dan tahun dari Muharram 1420 sampai Zulhijjah 1470 H. Halaman dibuka pada bulan terdekat, dan tombol "Bulan terdekat" membawa pengguna kembali ke sana.
 - Peta garis tinggi hilal, pencarian tempat, dan perhitungan di titik yang diklik.
 - Tabel 42 kota.
 - Laporan PDF satu halaman dan salinan teks untuk WhatsApp.
@@ -168,7 +179,7 @@ Semua jawaban berbentuk JSON: `{"status": "success", "data": ...}`. Permintaan y
 
 ### `GET /api/months`
 
-Daftar bulan yang tersedia dan tanggal hijriah hari ini.
+Tanggal hari ini, id bulan terdekat (`terdekat`), nama bulan (`bulan`), dan batas tahun (`tahun`).
 
 ### `GET /api/predict?target=1448-08`
 
@@ -184,6 +195,7 @@ Hasil nasional untuk satu bulan. `target` berisi `tahun-bulan` hijriah, atau `au
 | `grid` | Tinggi dan elongasi per 0,5° untuk peta |
 | `lintasan` | Posisi Matahari dan Bulan per menit untuk animasi |
 | `sidang_isbat` | `true` untuk Ramadhan, Syawal, dan Zulhijjah |
+| `sebelum_kriteria` | `true` bila hari rukyatnya sebelum 2022 |
 | `penetapan` | Tanggal resmi, atau `null` bila belum dicatat |
 
 ### `GET /api/location?lat=-6.82&lon=107.62&target=1448-08`
@@ -196,11 +208,12 @@ Hasil untuk satu titik: tinggi, elongasi, waktu Maghrib, umur Bulan, mukuts, dan
 python -m unittest discover tests
 ```
 
-Sepuluh tes memeriksa, antara lain:
+Dua belas tes memeriksa, antara lain:
 
 - hasil mesin hitung sama dengan perhitungan langsung lewat Skyfield;
 - tanggal awal bulan sama dengan ketetapan pemerintah tahun 1445 sampai 1447 H;
 - data animasi cocok dengan angka di halaman hasil;
+- kedua ujung rentang bulan bisa dihitung, dan bulan di luarnya ditolak;
 - masukan API yang salah ditolak.
 
 ## 10. Deploy

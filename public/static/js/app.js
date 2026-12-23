@@ -9,6 +9,8 @@ const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.
 
 let data = null;
 let nearestId = null;
+let range = null; // nomor urut bulan pertama dan terakhir
+let today = '';
 let map, mapLayer, marker;
 let hijri = '';
 let showAll = false;
@@ -140,13 +142,13 @@ async function loadMonths() {
     hijri = `${h.hari} ${h.bulan} ${h.tahun} H`;
     tick();
     nearestId = m.terdekat;
-    const option = (x) =>
-        `<option value="${x.id}">${esc(x.nama)}</option>`;
-    $('targetBulan').innerHTML =
-        `<optgroup label="Mendatang">${m.mendatang.map(option).join('')}</optgroup>` +
-        `<optgroup label="Sudah lewat">${m.lampau.map(option).join('')}</optgroup>`;
-    $('targetBulan').value = nearestId;
-    $('targetBulan').disabled = false;
+    today = m.hari_ini.masehi;
+    const { awal, akhir } = m.tahun;
+    range = { first: awal * 12, last: akhir * 12 + 11 };
+    $('pilihBulan').innerHTML = m.bulan.map((name, n) => `<option value="${n}">${esc(name)}</option>`).join('');
+    $('pilihTahun').innerHTML = Array.from({ length: akhir - awal + 1 }, (_, n) =>
+        `<option value="${awal + n}">${awal + n} H</option>`).join('');
+    $('pilihBulan').disabled = $('pilihTahun').disabled = false;
 }
 
 async function start() {
@@ -175,12 +177,13 @@ async function analyse(target) {
     const request = ++predictRequest;
     $('errorBox').hidden = true;
     setBusy(true);
+    if (/^\d{4}-\d{2}$/.test(target)) showPicked(target);
     $('pdfBtn').disabled = $('salinBtn').disabled = true;
     try {
         const res = await getJson(`/api/predict?target=${encodeURIComponent(target)}`);
         if (request !== predictRequest) return;
         data = res.data;
-        ensureOption(data);
+        showPicked(data.id);
         render();
         setBusy(false);
         $('pdfBtn').disabled = $('salinBtn').disabled = false;
@@ -189,21 +192,23 @@ async function analyse(target) {
     }
 }
 
-// Riwayat lama bisa menunjuk bulan yang sudah tidak ada di daftar pilihan.
-function ensureOption(d) {
-    const select = $('targetBulan');
-    if (![...select.options].some((o) => o.value === d.id)) select.add(new Option(d.bulan, d.id));
-    select.value = d.id;
-    const ids = monthIds();
-    $('prevBtn').disabled = ids.indexOf(d.id) <= 0;
-    $('nextBtn').disabled = ids.indexOf(d.id) === ids.length - 1;
+/* Bulan dihitung sebagai satu nomor urut, sama seperti di engine.py: tahun x 12 + bulan - 1. */
+const toIndex = (id) => Number(id.slice(0, 4)) * 12 + Number(id.slice(5)) - 1;
+const toId = (index) => `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, '0')}`;
+const picked = () => Number($('pilihTahun').value) * 12 + Number($('pilihBulan').value);
+
+function showPicked(id) {
+    const index = toIndex(id);
+    $('pilihBulan').value = index % 12;
+    $('pilihTahun').value = Math.floor(index / 12);
+    $('prevBtn').disabled = index <= range.first;
+    $('nextBtn').disabled = index >= range.last;
+    $('terdekatBtn').hidden = id === nearestId;
 }
 
-const monthIds = () => [...$('targetBulan').options].map((o) => o.value).sort();
 function step(delta) {
-    const ids = monthIds();
-    const next = ids[ids.indexOf($('targetBulan').value) + delta];
-    if (next) analyse(next);
+    const next = picked() + delta;
+    if (next >= range.first && next <= range.last) analyse(toId(next));
 }
 
 function setBusy(busy) {
@@ -304,6 +309,8 @@ function stageText() {
     }
 }
 
+const oldCriteriaNote = () => 'Kriteria MABIMS 3° dan 6,4° baru dipakai di Indonesia sejak 2022, jadi tanggal resmi saat itu bisa berbeda.';
+
 function officialNote() {
     if (data.penetapan) {
         const same = data.penetapan === data.awal_bulan;
@@ -311,7 +318,8 @@ function officialNote() {
             ? 'Pemerintah menetapkan tanggal yang sama dalam sidang isbat.'
             : `Pemerintah menetapkan ${longDate(data.penetapan)} dalam sidang isbat.`;
     }
-    return data.sidang_isbat
+    if (data.sebelum_kriteria) return oldCriteriaNote();
+    return data.sidang_isbat && data.awal_bulan > today
         ? 'Ini perkiraan hisab. Tanggal resminya menunggu sidang isbat Kementerian Agama.'
         : 'Ini perkiraan hisab, bukan keputusan resmi.';
 }
@@ -335,7 +343,8 @@ function renderStage() {
         `<button type="button" class="btn ${cls}" data-to="${to}">${label}</button>`).join('');
 
     const compare = $('cocok');
-    compare.hidden = !data.penetapan;
+    compare.hidden = !data.penetapan && !data.sebelum_kriteria;
+    if (data.sebelum_kriteria) compare.querySelector('dd').textContent = oldCriteriaNote();
     if (data.penetapan) {
         compare.querySelector('dd').textContent = `Untuk ${data.bulan}, sidang isbat menetapkan ${longDate(data.penetapan)}. Hasil hitungan di sini ${data.penetapan === data.awal_bulan ? 'sama' : `berbeda, yaitu ${longDate(data.awal_bulan)}`}.`;
     }
@@ -529,7 +538,7 @@ function renderResult() {
         ['Umur hilal', age(best.umur)],
         ['Mukuts', lag(best)],
         ['Iluminasi', `${num(best.iluminasi)}%`],
-        ...(data.sidang_isbat ? [['Penetapan pemerintah', data.penetapan ? longDate(data.penetapan) : 'Menunggu sidang isbat']] : []),
+        ...(data.sidang_isbat ? [['Penetapan pemerintah', data.penetapan ? longDate(data.penetapan) : data.awal_bulan > today ? 'Menunggu sidang isbat' : 'Belum dicatat di aplikasi ini']] : []),
     ].map(([k, v, cls = '']) => `<div class="${cls}"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     showAll = false;
     renderTable();
@@ -915,7 +924,11 @@ function buildPdf(doc) {
 
 window.addEventListener('hashchange', route);
 $('themeBtn').addEventListener('click', toggleTheme);
-$('targetBulan').addEventListener('change', (e) => analyse(e.target.value));
+['pilihBulan', 'pilihTahun'].forEach((id) => $(id).addEventListener('change', () => analyse(toId(picked()))));
+$('terdekatBtn').addEventListener('click', () => {
+    analyse(nearestId);
+    $('pilihBulan').focus();
+});
 $('prevBtn').addEventListener('click', () => step(-1));
 $('nextBtn').addEventListener('click', () => step(1));
 let resizeTimer;
