@@ -4,9 +4,15 @@ Aplikasi web untuk menghitung visibilitas hilal di Indonesia menurut kriteria MA
 
 Demo: [riyandimuhamad.pythonanywhere.com](https://riyandimuhamad.pythonanywhere.com)
 
+Dokumentasi lengkap: [docs/DOKUMENTASI.md](docs/DOKUMENTASI.md)
+
+![Halaman hasil](docs/img/hasil.jpg)
+
 ## Fitur
+- Lima langkah perhitungan dengan angka asli bulan yang dipilih, dari ijtima' sampai kriteria MABIMS.
+- Tiga pilihan adegan interaktif: 2D, 3D, dan Angkasa, dengan penggeser waktu.
+- Keterangan penetapan pemerintah untuk Ramadhan, Syawal, dan Zulhijjah.
 - Kesimpulan awal bulan untuk 13 bulan hijriah mendatang dan 12 bulan yang sudah lewat.
-- Diagram posisi Bulan dan Matahari di ufuk barat saat Maghrib.
 - Peta sebaran, tabel 42 lokasi, dan perhitungan untuk titik mana pun di Indonesia.
 - Laporan PDF, salinan teks untuk WhatsApp, dan riwayat yang tersimpan di browser.
 - Tema terang dan gelap, tampilan menyesuaikan layar ponsel.
@@ -50,8 +56,8 @@ Hasil aplikasi ini adalah hisab, bukan keputusan resmi. Penetapan resmi mengikut
 | Endpoint | Parameter | Isi |
 | --- | --- | --- |
 | `/api/months` | | Daftar bulan dan tanggal hijriah hari ini |
-| `/api/predict` | `target` (`auto` atau `1448-09`) | Hasil nasional, tabel kota, grid peta |
+| `/api/predict` | `target` (`auto` atau `1448-09`) | Hasil nasional, tabel kota, grid peta, lintasan animasi |
 | `/api/location` | `lat`, `lon`, `target` | Hasil untuk satu titik |
 
 ## Teknologi
-Flask, Skyfield, NumPy, Leaflet, OpenStreetMap, jsPDF. Tutupan awan dari Open-Meteo.
+Flask, Skyfield, NumPy, Three.js, Leaflet, OpenStreetMap, jsPDF. Tutupan awan dari Open-Meteo.

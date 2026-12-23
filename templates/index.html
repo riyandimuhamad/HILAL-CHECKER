@@ -14,6 +14,12 @@
             document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         })();
     </script>
+    <script type="importmap">
+        {"imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
@@ -46,15 +52,36 @@
         <section id="view-analisis" data-view="analisis" aria-label="Analisis">
             <div class="scene" id="scene">
                 <div id="langit"></div>
+                <div id="langit3d" hidden></div>
                 <div class="stepper"><div class="wrap">
                     <button type="button" id="prevBtn" aria-label="Bulan sebelumnya" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
                     <select id="targetBulan" aria-label="Bulan hijriah" disabled><option>Memuat bulan</option></select>
                     <button type="button" id="nextBtn" aria-label="Bulan berikutnya" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+                    <div class="modes" role="group" aria-label="Tampilan adegan">
+                        <button type="button" data-mode="2d" aria-pressed="true">2D</button>
+                        <button type="button" data-mode="3d" aria-pressed="false">3D</button>
+                        <button type="button" data-mode="angkasa" aria-pressed="false">Angkasa</button>
+                    </div>
                 </div></div>
                 <div class="wrap scene-in">
-                    <div class="scene-text" aria-live="polite">
-                        <h1 id="judul">Menghitung posisi hilal</h1>
-                        <p id="ringkasan"></p>
+                    <div class="scene-text">
+                        <p id="tahap" class="count" hidden></p>
+                        <h1 id="judul" tabindex="-1">Kapan bulan baru dimulai?</h1>
+                        <p id="ringkasan">Menyiapkan posisi Bulan dan Matahari.</p>
+                        <dl id="fakta" class="facts" hidden></dl>
+                        <div id="aksi" class="scene-actions"></div>
+                    </div>
+                    <div id="kendali" class="controls" hidden>
+                        <div class="controls-top">
+                            <output id="waktuKet" for="waktu"></output>
+                            <button type="button" id="putarBtn">Putar</button>
+                        </div>
+                        <input type="range" id="waktu" aria-label="Geser waktu">
+                        <div id="kendali3d" class="controls-3d" hidden>
+                            <span id="petunjuk3d">Geser gambar untuk memutar</span>
+                            <button type="button" data-zoom="0.8" aria-label="Perbesar">+</button>
+                            <button type="button" data-zoom="1.25" aria-label="Perkecil">−</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -66,7 +93,18 @@
                 </div>
             </div>
 
-            <div id="hasil" class="wrap" aria-busy="true">
+            <div id="pengantar" class="wrap intro">
+                <h2>Dari mana angkanya</h2>
+                <dl class="rows">
+                    <div><dt>Data</dt><dd>Posisi Matahari dan Bulan dari efemeris NASA JPL DE421.</dd></div>
+                    <div><dt>Metode</dt><dd>Hisab hakiki: posisi Bulan dihitung untuk 42 kota pada saat Matahari terbenam di kota itu, memakai pustaka Skyfield.</dd></div>
+                    <div><dt>Kriteria</dt><dd>MABIMS, yang dipakai pemerintah Indonesia: tinggi hilal minimal 3° dan elongasi minimal 6,4°.</dd></div>
+                    <div><dt>Status hasil</dt><dd>Perkiraan. Untuk Ramadhan, Syawal, dan Zulhijjah, tanggal resmi diputuskan dalam sidang isbat Kementerian Agama setelah laporan rukyat masuk.</dd></div>
+                    <div id="cocok" hidden><dt>Perbandingan</dt><dd></dd></div>
+                </dl>
+            </div>
+
+            <div id="hasil" class="wrap" aria-busy="true" hidden>
                 <div class="detail">
                     <div>
                         <h2 id="judulDetail"></h2>
@@ -136,8 +174,9 @@
             <p>Ini hasil hisab, bukan keputusan resmi. Penetapan awal Ramadhan, Syawal, dan Zulhijjah tetap menunggu sidang isbat Kementerian Agama.</p>
             <h2>Sumber lain</h2>
             <p>Pencarian tempat memakai OpenStreetMap Nominatim. Tutupan awan berasal dari Open-Meteo, hanya sebagai informasi, dan tidak memengaruhi status kriteria.</p>
+            <p>Di tampilan Angkasa, posisi Bumi mengikuti waktu yang dipilih. Gambar permukaan Bumi dan Bulan berasal dari contoh three.js, sedangkan awan dan bintangnya hanya ilustrasi.</p>
             <h2>Pembuat</h2>
-            <p>Riyandi Muhamad Rizki, Sistem Informasi ITG 2023, dengan nama Dibalik Data.</p>
+            <p>Riyandi Muhamad Rizki, Sistem Informasi</p>
         </section>
     </main>
 
