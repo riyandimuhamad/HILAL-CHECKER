@@ -63,6 +63,18 @@ KOTA = [
 ]
 
 
+# Tanggal 1 hasil sidang isbat Kementerian Agama, untuk dibandingkan dengan hisab.
+PENETAPAN = {
+    '1447-09': '2026-02-19',
+    '1447-10': '2026-03-21',
+    '1447-12': '2026-05-18',
+}
+BULAN_ISBAT = (9, 10, 12)
+
+# Rentang animasi petang di lokasi terbaik, dalam menit dari Matahari terbenam.
+LINTASAN_MENIT = range(-10, 46)
+
+
 class TargetError(ValueError):
     """Target bulan tidak dikenal atau di luar jangkauan."""
 
@@ -266,6 +278,24 @@ def list_months():
     }
 
 
+def evening_track(index, row):
+    """Posisi Matahari dan Bulan menit demi menit, untuk animasi."""
+    sky = sky_for(observation_date(index))
+    sunset = float(sky.evening(row['lat'], row['lon'])['sunset'])
+    hours = sunset + np.array(LINTASAN_MENIT) / 60
+
+    def path(name):
+        alt, az = sky.altaz(name, hours, row['lat'], row['lon'])
+        return np.round(np.column_stack([alt, az]), 3).tolist()
+
+    return {
+        'menit': list(LINTASAN_MENIT),
+        'matahari': path('sun'),
+        'bulan': path('moon'),
+        'elongasi': np.round(sky.interp(hours, sky.elong), 3).tolist(),
+    }
+
+
 @lru_cache(maxsize=48)
 def analyse(index):
     date = observation_date(index)
@@ -285,6 +315,9 @@ def analyse(index):
         'lolos': rows[0]['lolos'],
         'jumlah_lolos': sum(r['lolos'] for r in rows),
         'terbaik': rows[0],
+        'lintasan': evening_track(index, rows[0]),
+        'sidang_isbat': index % 12 + 1 in BULAN_ISBAT,
+        'penetapan': PENETAPAN.get(month_id(index)),
         'kota': rows,
         'grid': {
             'lat0': float(lats[0]), 'lon0': float(lons[0]), 'step': GRID_STEP,

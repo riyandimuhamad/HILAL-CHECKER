@@ -16,6 +16,14 @@ let predictRequest = 0;
 let spotRequest = 0;
 let toastTimer;
 
+const STEPS = 5;
+const DEG_PER_DAY = 12.19;
+const MODES = ['2d', '3d', 'angkasa'];
+// phase: 'awal', langkah 1 sampai 5, atau 'hasil'. minute dan days digerakkan penggeser waktu.
+const view = { phase: 'awal', mode: '2d', minute: 0, days: 0 };
+let scene3d = null;
+let playing = 0;
+
 /* ---------- Format ---------- */
 
 const esc = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -105,7 +113,7 @@ function route() {
     if (location.hash !== '#konten') window.scrollTo(0, 0);
     if (name === 'riwayat') renderHistory();
     if (name === 'analisis' && data) {
-        drawSky();
+        drawScene();
         if (map) map.invalidateSize();
     }
 }
@@ -149,18 +157,21 @@ async function start() {
         showError(err.message, start);
         return;
     }
-    analyse(nearestId, false);
+    setMode(MODES.includes(store.get('tampilan')) ? store.get('tampilan') : '2d');
+    analyse(nearestId);
 }
 
 function showError(message, retry) {
-    $('judul').textContent = 'Hasil belum tersedia';
-    $('ringkasan').textContent = '';
+    $('judul').textContent = 'Data belum tersedia';
+    $('ringkasan').textContent = message;
+    $('aksi').innerHTML = '';
+    $('fakta').hidden = $('kendali').hidden = $('tahap').hidden = true;
     $('errorText').textContent = message;
     $('retryBtn').onclick = retry;
     $('errorBox').hidden = false;
 }
 
-async function analyse(target, remember = true) {
+async function analyse(target) {
     const request = ++predictRequest;
     $('errorBox').hidden = true;
     setBusy(true);
@@ -171,11 +182,10 @@ async function analyse(target, remember = true) {
         data = res.data;
         ensureOption(data);
         render();
-        if (remember) saveHistory();
         setBusy(false);
         $('pdfBtn').disabled = $('salinBtn').disabled = false;
     } catch (err) {
-        if (request === predictRequest) showError(err.message, () => analyse(target, remember));
+        if (request === predictRequest) showError(err.message, () => analyse(target));
     }
 }
 
@@ -197,7 +207,7 @@ function step(delta) {
 }
 
 function setBusy(busy) {
-    ['hasil', 'langit'].forEach((id) => $(id).setAttribute('aria-busy', busy));
+    ['hasil', 'langit', 'langit3d'].forEach((id) => $(id).setAttribute('aria-busy', busy));
 }
 
 function summary() {
@@ -209,13 +219,304 @@ function summary() {
 }
 const headline = () => `Hilal ${data.bulan.replace(/ (?=\d|H$)/g, '\u00a0')} ${data.lolos ? 'memenuhi' : 'belum memenuhi'} kriteria MABIMS`;
 
+/* ---------- Tahapan ---------- */
+
+function setPhase(phase) {
+    stopPlay();
+    view.phase = phase;
+    view.minute = 0;
+    view.days = 0;
+    render();
+    $('judul').focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (phase === 1) play(-2.5, 0);
+    if (phase === 2) play(-10, 0);
+}
+
 function render() {
+    const { phase } = view;
+    const done = phase === 'hasil';
+    $('pengantar').hidden = phase !== 'awal';
+    $('hasil').hidden = !done;
+    $('scene').classList.toggle('stage', typeof phase === 'number');
+    renderStage();
+    renderControls();
+    drawScene();
+    if (done) {
+        renderResult();
+        saveHistory();
+    }
+}
+
+function stageText() {
     const best = data.terbaik;
     const { tinggi, elongasi } = data.kriteria;
-    $('judul').innerHTML = `1 ${esc(data.bulan)} <span>${longDate(data.awal_bulan)}</span>`;
-    $('ringkasan').textContent = data.lolos
-        ? `Pada petang ${longDate(data.tanggal_rukyat)}, hilal memenuhi kriteria MABIMS di ${data.jumlah_lolos} dari ${data.kota.length} lokasi.`
-        : `Pada petang ${longDate(data.tanggal_rukyat)}, hilal belum memenuhi kriteria MABIMS di lokasi mana pun.`;
+    const place = esc(best.nama);
+    const sunset = clock(best.maghrib, best.utc_offset);
+    const verdict = (ok) => (ok ? 'Terpenuhi' : 'Belum terpenuhi');
+    switch (view.phase) {
+        case 'awal': return {
+            title: `Kapan 1 ${esc(data.bulan)}?`,
+            text: 'Ikuti lima langkah perhitungannya, dari posisi Bulan sampai ketemu tanggalnya. Hasilnya perkiraan, dengan kriteria yang sama seperti yang dipakai pemerintah.',
+            actions: [['Mulai perhitungan', 1, 'btn-main'], ['Langsung ke hasil', 'hasil', '']],
+        };
+        case 1: return {
+            title: "Cari saat ijtima'",
+            text: "Ijtima' terjadi ketika Bulan dan Matahari berada pada bujur langit yang sama. Sejak saat itu umur Bulan baru mulai dihitung.",
+            facts: [["Ijtima'", dateTimeWib(data.ijtima)], ['Sumber data', 'NASA JPL DE421']],
+            next: 'Matahari terbenam',
+        };
+        case 2: return {
+            title: 'Tunggu Matahari terbenam',
+            text: `Hilal dicari pada petang setelah Matahari terbenam di hari ijtima'. Contoh di sini ${place}, lokasi dengan posisi hilal terbaik dari ${data.kota.length} kota.`,
+            facts: [['Tanggal rukyat', longDate(data.tanggal_rukyat)], ['Matahari terbenam', sunset], ['Umur Bulan', age(best.umur)]],
+            next: 'Tinggi hilal',
+        };
+        case 3: return {
+            title: 'Ukur tinggi hilal',
+            text: best.tinggi < 0
+                ? 'Tinggi hilal adalah sudut Bulan dari ufuk. Nilainya negatif, artinya Bulan sudah terbenam lebih dulu daripada Matahari.'
+                : 'Tinggi hilal adalah sudut antara ufuk dan Bulan saat Matahari terbenam. Makin tinggi, makin lama Bulan bertahan di langit yang mulai gelap.',
+            facts: [['Tinggi hilal', deg(best.tinggi)], ['Syarat minimal', '3°'], ['Status', verdict(best.tinggi >= tinggi)]],
+            next: 'Elongasi',
+        };
+        case 4: return {
+            title: 'Ukur elongasi',
+            text: 'Elongasi adalah jarak sudut Bulan dari Matahari, dihitung dari pusat Bumi. Kalau terlalu dekat, cahaya senja menutupi hilal yang tipis.',
+            facts: [['Elongasi', deg(best.elongasi)], ['Syarat minimal', '6,4°'], ['Status', verdict(best.elongasi >= elongasi)]],
+            next: 'Kriteria',
+        };
+        case 5: return {
+            title: 'Bandingkan dengan MABIMS',
+            text: data.lolos
+                ? 'Perhitungan yang sama diulang untuk semua kota. Kedua syarat terpenuhi di satu lokasi saja sudah cukup, sehingga bulan baru dimulai keesokan harinya.'
+                : 'Perhitungan yang sama diulang untuk semua kota. Kedua syarat tidak terpenuhi di lokasi mana pun, sehingga bulan berjalan digenapkan 30 hari.',
+            facts: [['Memenuhi kedua syarat', `${data.jumlah_lolos} dari ${data.kota.length} kota`], ['Tinggi', verdict(best.tinggi >= tinggi)], ['Elongasi', verdict(best.elongasi >= elongasi)]],
+        };
+        default: return {
+            title: `1 ${esc(data.bulan)} <span>${longDate(data.awal_bulan)}</span>`,
+            text: `${data.lolos
+                ? `Pada petang ${longDate(data.tanggal_rukyat)}, hilal memenuhi kriteria MABIMS di ${data.jumlah_lolos} dari ${data.kota.length} kota.`
+                : `Pada petang ${longDate(data.tanggal_rukyat)}, hilal belum memenuhi kriteria MABIMS di kota mana pun.`} ${officialNote()}`,
+            actions: [['Lihat langkah perhitungan', 1, '']],
+        };
+    }
+}
+
+function officialNote() {
+    if (data.penetapan) {
+        const same = data.penetapan === data.awal_bulan;
+        return same
+            ? 'Pemerintah menetapkan tanggal yang sama dalam sidang isbat.'
+            : `Pemerintah menetapkan ${longDate(data.penetapan)} dalam sidang isbat.`;
+    }
+    return data.sidang_isbat
+        ? 'Ini perkiraan hisab. Tanggal resminya menunggu sidang isbat Kementerian Agama.'
+        : 'Ini perkiraan hisab, bukan keputusan resmi.';
+}
+
+function renderStage() {
+    const { phase } = view;
+    const stage = stageText();
+    const numbered = typeof phase === 'number';
+    $('tahap').hidden = !numbered;
+    if (numbered) $('tahap').textContent = `Langkah ${phase} dari ${STEPS}`;
+    $('judul').innerHTML = stage.title;
+    $('ringkasan').innerHTML = stage.text;
+    $('fakta').hidden = !stage.facts;
+    $('fakta').innerHTML = (stage.facts || []).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+    const actions = stage.actions || [
+        [stage.next ? `Lanjut: ${stage.next}` : 'Lihat hasil', phase < STEPS ? phase + 1 : 'hasil', 'btn-main'],
+        ['Kembali', phase > 1 ? phase - 1 : 'awal', ''],
+        ...(phase < STEPS ? [['Langsung ke hasil', 'hasil', 'btn-text']] : []),
+    ];
+    $('aksi').innerHTML = actions.map(([label, to, cls]) =>
+        `<button type="button" class="btn ${cls}" data-to="${to}">${label}</button>`).join('');
+
+    const compare = $('cocok');
+    compare.hidden = !data.penetapan;
+    if (data.penetapan) {
+        compare.querySelector('dd').textContent = `Untuk ${data.bulan}, sidang isbat menetapkan ${longDate(data.penetapan)}. Hasil hitungan di sini ${data.penetapan === data.awal_bulan ? 'sama' : `berbeda, yaitu ${longDate(data.awal_bulan)}`}.`;
+    }
+}
+
+/* ---------- Penggeser waktu ---------- */
+
+const inSpace = () => view.phase === 1;
+
+function renderControls() {
+    $('kendali').hidden = view.phase === 'awal' && view.mode === '2d';
+    $('kendali3d').hidden = view.mode === '2d';
+    $('petunjuk3d').textContent = view.mode === 'angkasa' || inSpace()
+        ? 'Geser gambar untuk memutar. Jarak tidak sesuai skala.' : 'Geser gambar untuk memutar';
+    const timed = view.phase !== 'awal';
+    $('waktu').hidden = !timed;
+    document.querySelector('.controls-top').hidden = !timed;
+    const slider = $('waktu');
+    const menit = data.lintasan.menit;
+    [slider.min, slider.max, slider.step] = inSpace() ? [-3, 3, 0.05] : [menit[0], menit[menit.length - 1], 0.25];
+    slider.value = inSpace() ? view.days : view.minute;
+    showTime();
+}
+
+function showTime() {
+    let text;
+    if (inSpace()) {
+        const d = view.days;
+        text = Math.abs(d) < 0.03 ? "Saat ijtima'" : `${num(Math.abs(d), 1)} hari ${d < 0 ? 'sebelum' : 'sesudah'} ijtima'`;
+    } else {
+        const best = data.terbaik;
+        text = clock(new Date(best.maghrib).getTime() + view.minute * 60e3, best.utc_offset);
+        if (Math.abs(view.minute) < 0.2) text += ', Matahari terbenam';
+    }
+    $('waktuKet').textContent = text;
+    $('waktu').setAttribute('aria-valuetext', text);
+}
+
+function setTime(value) {
+    if (inSpace()) view.days = value;
+    else view.minute = value;
+    $('waktu').value = value;
+    showTime();
+    drawScene();
+}
+
+function play(from, to) {
+    stopPlay();
+    const duration = Math.min(9000, Math.abs(to - from) * (inSpace() ? 1000 : 180));
+    let began = 0;
+    $('putarBtn').textContent = 'Jeda';
+    const frame = (now) => {
+        began ||= now;
+        const t = Math.min(1, (now - began) / duration);
+        setTime(from + (to - from) * t);
+        if (t < 1) playing = requestAnimationFrame(frame);
+        else stopPlay();
+    };
+    playing = requestAnimationFrame(frame);
+}
+
+function stopPlay() {
+    cancelAnimationFrame(playing);
+    playing = 0;
+    $('putarBtn').textContent = 'Putar';
+}
+
+function togglePlay() {
+    if (playing) { stopPlay(); return; }
+    const min = Number($('waktu').min), max = Number($('waktu').max), now = Number($('waktu').value);
+    play(now >= max - 0.1 ? min : now, max);
+}
+
+/* ---------- Adegan ---------- */
+
+async function setMode(mode) {
+    view.mode = mode;
+    store.set('tampilan', mode);
+    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+    if (mode !== '2d' && !scene3d) {
+        try {
+            const module = await import('./scene3d.js');
+            scene3d ||= module.createScene($('langit3d'));
+        } catch (err) {
+            console.error(err);
+            toast('Tampilan 3D tidak bisa dimuat di perangkat ini, jadi dikembalikan ke 2D.');
+            if (view.mode !== '2d') setMode('2d');
+            return;
+        }
+    }
+    if (view.mode === 'angkasa') {
+        scene3d.loadSpace().catch(() => toast('Gambar permukaan Bumi gagal dimuat. Periksa koneksi, lalu pilih Angkasa lagi.'));
+    }
+    $('langit').hidden = view.mode !== '2d';
+    $('langit3d').hidden = view.mode === '2d';
+    if (data) {
+        renderControls();
+        drawScene();
+    }
+}
+
+/* Posisi benda langit pada menit yang dipilih, diinterpolasi dari lintasan. */
+function moment(minute) {
+    const t = data.lintasan;
+    const at = Math.min(t.menit.length - 1.001, Math.max(0, minute - t.menit[0]));
+    const i = Math.floor(at), f = at - i;
+    const mix = (a, b) => a + (b - a) * f;
+    const pair = (list) => [mix(list[i][0], list[i + 1][0]), mix(list[i][1], list[i + 1][1])];
+    const [sunAlt, sunAz] = pair(t.matahari);
+    const [moonAlt, moonAz] = pair(t.bulan);
+    return { sunAlt, sunAz, moonAlt, moonAz, elong: mix(t.elongasi[i], t.elongasi[i + 1]) };
+}
+
+/* Bagian adegan yang tampil di tiap tahap. */
+function visible() {
+    const n = view.phase === 'hasil' ? 5 : view.phase === 'awal' ? 0 : view.phase;
+    return { moon: n === 0 || n >= 3, height: n >= 3, limit: n >= 3, elong: n === 4 || n === 5, names: n > 0 };
+}
+
+function layout() {
+    const W = $('scene').clientWidth;
+    const narrow = W < 760;
+    const horizon = Math.round(narrow ? 374 : Math.min(470, Math.max(360, window.innerHeight * 0.52)));
+    return { W, narrow, horizon, midX: W * (narrow ? 0.6 : 0.72) };
+}
+
+function drawScene() {
+    if (!data) return;
+    const box = layout();
+    if (!box.W) return;
+    if (view.mode !== '2d' && scene3d) {
+        const now = moment(view.minute);
+        const best = data.terbaik;
+        const at = inSpace() ? new Date(data.ijtima).getTime() : new Date(best.maghrib).getTime() + view.minute * 60e3;
+        $('scene').style.setProperty('--horizon', `${box.horizon + (box.narrow ? 30 : 0)}px`);
+        scene3d.update({
+            ...box, ...now, ...visible(), elongValue: now.elong,
+            space: inSpace(), angle: view.days * DEG_PER_DAY, dusk: dusk(), minLimit: data.kriteria.tinggi, format: deg,
+            // Kamera kembali ke posisi awal hanya saat bulan atau jenis adegan berganti.
+            key: `${data.id}-${inSpace()}-${view.mode}`,
+            realistic: view.mode === 'angkasa', at, lat: best.lat, lon: best.lon, place: best.nama,
+        });
+    } else if (inSpace()) {
+        drawOrbit(box);
+    } else {
+        drawSky(box);
+    }
+}
+
+const dusk = () => Math.max(0, Math.min(1, view.minute / 45));
+
+function drawOrbit({ W, narrow, horizon }) {
+    const scene = $('scene');
+    scene.style.setProperty('--horizon', `${horizon}px`);
+    const H = scene.clientHeight;
+    const cy = narrow ? 280 : horizon * 0.62;
+    const ex = W * (narrow ? 0.24 : 0.36), sx = W * (narrow ? 1.02 : 0.96);
+    const orbit = Math.min((sx - ex) * 0.42, narrow ? 84 : cy - 130);
+    const sunR = narrow ? 52 : 110, earthR = narrow ? 17 : 30, moonR = narrow ? 9 : 14;
+    const a = view.days * DEG_PER_DAY * Math.PI / 180;
+    const mx = ex + orbit * Math.cos(a), my = cy - orbit * Math.sin(a);
+    const lit = (x, y, r, body) => {
+        const turn = Math.atan2(cy - y, sx - x) * 180 / Math.PI;
+        return `<g transform="translate(${x} ${y}) rotate(${turn})"><circle r="${r}" fill="#22314e"/><path d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}z" fill="${body}"/></g>`;
+    };
+    $('langit').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" font-size="14" fill="#fff" aria-label="Bulan mengitari Bumi. Saat ijtima', Bulan berada di arah yang sama dengan Matahari.">
+        <path d="M${ex} ${cy}H${sx}" stroke="#ffd08a" stroke-opacity=".6" stroke-dasharray="2 6"/>
+        <circle cx="${ex}" cy="${cy}" r="${orbit}" fill="none" stroke="#fff" stroke-opacity=".3"/>
+        <path d="M${ex} ${cy}L${mx} ${my}" stroke="#fff6dd" stroke-opacity=".8"/>
+        <circle cx="${sx}" cy="${cy}" r="${sunR}" fill="#f6bd74"/>
+        ${lit(ex, cy, earthR, '#7fa6dc')}${lit(mx, my, moonR, '#fff6dd')}
+        <text x="${ex}" y="${cy + earthR + 22}" text-anchor="middle">Bumi</text>
+        <text x="${mx + moonR + 8}" y="${my - moonR - 4}" fill="#fff6dd">Bulan</text>
+        <text x="${sx - sunR - 10}" y="${cy - 12}" text-anchor="end" fill="#ffd08a">Matahari</text>
+        <text x="${W - (narrow ? 20 : 40)}" y="${horizon + 4}" text-anchor="end" fill="#cfd7e4" font-size="13">Ukuran dan jarak tidak sesuai skala</text>
+    </svg>`;
+}
+
+function renderResult() {
+    const best = data.terbaik;
+    const { tinggi, elongasi } = data.kriteria;
     $('judulDetail').textContent = data.lolos ? 'Hilal mungkin terlihat' : 'Hilal belum mungkin terlihat';
     $('alasan').textContent = reason(best);
     const limit = (value) => `<small>minimal ${num(value, value % 1 ? 1 : 0)}°</small>`;
@@ -227,9 +528,9 @@ function render() {
         ['Umur hilal', age(best.umur)],
         ['Mukuts', lag(best)],
         ['Iluminasi', `${num(best.iluminasi)}%`],
+        ...(data.sidang_isbat ? [['Penetapan pemerintah', data.penetapan ? longDate(data.penetapan) : 'Menunggu sidang isbat']] : []),
     ].map(([k, v, cls = '']) => `<div class="${cls}"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     showAll = false;
-    drawSky();
     renderTable();
     renderMap();
     showSpot(best, best.nama);
@@ -244,61 +545,75 @@ function reason(best) {
     return `${intro} ${what} di bawah batas, jadi bulan berjalan digenapkan 30 hari.`;
 }
 
-/* Pemandangan ufuk: azimut dan tinggi memakai skala derajat yang sama. */
-function drawSky() {
+/* Pemandangan ufuk 2D: azimut dan tinggi memakai skala derajat yang sama. */
+function drawSky({ W, narrow, horizon, midX }) {
     const p = data.terbaik;
+    const show = visible();
+    const now = moment(view.minute);
     const scene = $('scene');
-    const W = scene.clientWidth;
-    if (!W) return;
-    const narrow = W < 760;
-    const horizon = narrow ? 330 : Math.min(470, Math.max(360, window.innerHeight * 0.52));
-    const top = narrow ? 140 : 110;
+    const top = narrow ? 186 : 110;
+    // Skala dihitung dari saat Matahari terbenam supaya tidak berubah ketika waktu digeser.
     const k = Math.min((horizon - top) / Math.max(6, p.tinggi + 0.8), narrow ? 34 : 60);
-    const diff = ((p.azimut_bulan - p.azimut_matahari + 540) % 360) - 180;
-    const depth = Math.max(0, -p.tinggi * k);
-    scene.style.setProperty('--horizon', `${horizon + (narrow ? Math.max(depth, 0.83 * k) - 4 : 0)}px`);
+    const wrapAz = (d) => ((d + 540) % 360) - 180;
+    const midAz = p.azimut_matahari + wrapAz(p.azimut_bulan - p.azimut_matahari) / 2;
+    const depth = show.moon ? Math.max(0, -p.tinggi * k) : 0;
+    const textTop = horizon + (narrow ? Math.max(depth, 0.83 * k) - 4 : 0);
+    scene.style.setProperty('--horizon', `${textTop}px`);
     const H = scene.clientHeight;
 
-    const midX = W * (narrow ? 0.6 : 0.72);
-    const azAt = (px) => p.azimut_matahari + diff / 2 + (px - midX) / k;
-    const x = (az) => midX + (az - p.azimut_matahari - diff / 2) * k;
-    const mx = x(p.azimut_matahari + diff), my = horizon - p.tinggi * k;
-    const sx = x(p.azimut_matahari), sy = horizon + 0.83 * k;
-    const r = narrow ? 17 : 24;
+    const x = (az) => midX + wrapAz(az - midAz) * k;
+    const y = (alt) => horizon - alt * k;
+    const mx = x(now.moonAz), my = y(now.moonAlt);
+    const sx = x(now.sunAz), sy = y(now.sunAlt);
+    const r = narrow ? 17 : 24, sr = 0.83 * k;
     const tilt = Math.atan2(sy - my, sx - mx) * 180 / Math.PI;
-    const limit = horizon - data.kriteria.tinggi * k;
-    const side = diff < 0 ? -1 : 1;
+    const side = mx < sx ? -1 : 1;
     const anchor = side < 0 ? 'end' : 'start';
     const edge = W >= 1240 ? (W - 1240) / 2 + 40 : Math.min(40, Math.max(20, W * 0.04));
-    const below = p.tinggi < 0;
+    const below = now.moonAlt < 0;
+    // Benda di bawah ufuk disembunyikan sebelum menabrak teks atau penggeser waktu.
+    const fits = (py, size) => py + size < (narrow ? textTop + 44 : H - 130);
 
     let ticks = '';
+    const azAt = (px) => midAz + (px - midX) / k;
     for (let az = Math.ceil(azAt(0) / 5) * 5; az <= azAt(W); az += 5) {
         ticks += `<path d="M${x(az)} ${horizon}v7" stroke="#fff" stroke-opacity=".6"/>`;
-        if (az === 270 && Math.abs(x(az) - sx) > 0.83 * k + 40) {
+        if (az === 270 && Math.abs(x(az) - sx) > sr + 40) {
             ticks += `<text x="${x(az)}" y="${horizon + 24}" text-anchor="middle" fill="#cfd7e4">Barat</text>`;
         }
     }
-    $('langit').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" font-size="14" aria-label="Langit barat di ${esc(p.nama)} saat Matahari terbenam. Bulan ${deg(Math.abs(p.tinggi))} ${below ? 'di bawah' : 'di atas'} ufuk.">
+    const sunLabel = k > 40 ? `x="${sx}" text-anchor="middle"` : `x="${sx + sr + 8}"`;
+    const sun = `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="#ffdf9e" clip-path="url(#atasUfuk)"/>` + (fits(sy, sr) ? `
+        <circle cx="${sx}" cy="${sy}" r="${sr}" fill="none" stroke="#f0b884" stroke-opacity=".7"/>
+        ${now.sunAlt < -0.4 ? `<text ${sunLabel} y="${sy + 5}" fill="#f0b884" font-size="13">Matahari</text>` : ''}` : '');
+    const moonSide = mx + side * (r + 14);
+    const moon = show.moon && fits(my, r) ? `
+        ${show.height ? `<path d="M${mx} ${my}V${horizon}" stroke="#fff6dd" stroke-opacity=".75"/>` : ''}
+        <g transform="translate(${mx} ${my}) rotate(${tilt})" ${below ? 'opacity=".75"' : ''}>
+            <circle r="${r}" fill="${below ? '#1a2740' : '#2a4166'}" stroke="#fff" stroke-opacity=".22"/>
+            <path d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${r * 1.1} ${r * 1.1} 0 0 0 0 ${-r}z" fill="#fff6dd"/>
+        </g>
+        ${show.height ? `<text x="${moonSide}" y="${my - 2}" text-anchor="${anchor}" font-size="${narrow ? 20 : 26}" font-weight="500" fill="#fff">${deg(now.moonAlt)}</text>
+        <text x="${moonSide}" y="${my + 17}" text-anchor="${anchor}" fill="#fff">${below ? 'Bulan sudah terbenam' : 'Tinggi Bulan'}</text>` : ''}` : '';
+    const rim = Math.min(1, sr / Math.max(1, Math.hypot(mx - sx, my - sy)));
+    const elong = show.elong && show.moon && fits(my, r) && fits(sy, sr) ? `
+        <path d="M${sx + (mx - sx) * rim} ${sy + (my - sy) * rim}L${mx} ${my}" stroke="#b9d0ff" stroke-width="1.5"/>
+        <text x="${(sx + mx) / 2 - side * 14}" y="${(sy + my) / 2 + 5}" text-anchor="${side < 0 ? 'start' : 'end'}" fill="#fff" stroke="#2a3654" stroke-width="3" paint-order="stroke">Elongasi ${deg(now.elong)}</text>` : '';
+
+    $('langit').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" font-size="14" aria-label="Langit barat di ${esc(p.nama)}. ${show.height ? `Bulan ${deg(Math.abs(now.moonAlt))} ${below ? 'di bawah' : 'di atas'} ufuk.` : 'Matahari mendekati ufuk.'}">
         <defs>
             <linearGradient id="udara" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1a30"/><stop offset=".45" stop-color="#2a4166"/><stop offset=".76" stop-color="#6d6c86"/><stop offset=".92" stop-color="#b98374"/><stop offset="1" stop-color="#dfa06a"/></linearGradient>
             <radialGradient id="terang"><stop offset="0" stop-color="#ffd08a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd08a" stop-opacity="0"/></radialGradient>
             <linearGradient id="laut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#28344c"/><stop offset=".35" stop-color="#131e34"/><stop offset="1" stop-color="#0b1424"/></linearGradient>
+            <clipPath id="atasUfuk"><rect width="${W}" height="${horizon}"/></clipPath>
         </defs>
         <rect width="${W}" height="${horizon}" fill="url(#udara)"/>
-        <ellipse cx="${sx}" cy="${horizon}" rx="${W * 0.42}" ry="${horizon * 0.3}" fill="url(#terang)"/>
+        <ellipse cx="${sx}" cy="${horizon}" rx="${W * 0.42}" ry="${horizon * 0.3}" fill="url(#terang)" clip-path="url(#atasUfuk)"/>
+        <rect width="${W}" height="${horizon}" fill="#0b1424" opacity="${dusk() * 0.6}"/>
         <rect y="${horizon}" width="${W}" height="${H - horizon}" fill="url(#laut)"/>
-        <path d="M0 ${limit}H${W}" stroke="#fff" stroke-opacity=".55" stroke-dasharray="2 6"/>
-        <text x="${edge}" y="${limit - 9}" fill="#fff">Batas tinggi 3°</text>
-        <circle cx="${sx}" cy="${sy}" r="${0.83 * k}" fill="none" stroke="#f0b884" stroke-opacity=".7"/>
-        <text x="${k > 40 ? sx : sx + 0.83 * k + 8}" y="${sy + 5}" text-anchor="${k > 40 ? 'middle' : 'start'}" fill="#f0b884" font-size="13">Matahari</text>
-        ${ticks}
-        <g transform="translate(${mx} ${my}) rotate(${tilt})" ${below ? 'opacity=".75"' : ''}>
-            <circle r="${r}" fill="#fff" fill-opacity=".07" stroke="#fff" stroke-opacity=".22"/>
-            <path d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${r * 1.1} ${r * 1.1} 0 0 0 0 ${-r}z" fill="#fff6dd"/>
-        </g>
-        <text x="${mx + side * (r + 14)}" y="${my - 2}" text-anchor="${anchor}" font-size="${narrow ? 20 : 26}" font-weight="500" fill="#fff">${deg(p.tinggi)}</text>
-        <text x="${mx + side * (r + 14)}" y="${my + 17}" text-anchor="${anchor}" fill="#fff">${below ? 'Bulan sudah terbenam' : 'Tinggi Bulan'}</text>
+        ${show.limit ? `<path d="M0 ${y(data.kriteria.tinggi)}H${W}" stroke="#fff" stroke-opacity=".55" stroke-dasharray="2 6"/>
+        <text x="${edge}" y="${y(data.kriteria.tinggi) - 9}" fill="#fff">Batas tinggi 3°</text>` : ''}
+        ${ticks}${sun}${elong}${moon}
     </svg>`;
 }
 
@@ -552,7 +867,7 @@ function buildPdf(doc) {
     font(18, 'bold', [255, 255, 255]);
     write('Hilal Checker', 20, 16);
     font(10, 'normal', [255, 255, 255]);
-    write('Laporan hisab visibilitas hilal, Dibalik Data', 20, 23);
+    write('Laporan hisab visibilitas hilal', 20, 23);
 
     font(15, 'bold');
     const title = doc.splitTextToSize(headline().replace(/\u00a0/g, ' '), 170);
@@ -605,8 +920,20 @@ $('nextBtn').addEventListener('click', () => step(1));
 let resizeTimer;
 window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (data) drawSky(); }, 120);
+    resizeTimer = setTimeout(() => { drawScene(); }, 120);
 });
+$('aksi').addEventListener('click', (e) => {
+    const to = e.target.dataset.to;
+    if (to) setPhase(Number(to) || to);
+});
+document.querySelector('.modes').addEventListener('click', (e) => {
+    if (e.target.dataset.mode) setMode(e.target.dataset.mode);
+});
+$('kendali3d').addEventListener('click', (e) => {
+    if (e.target.dataset.zoom && scene3d) scene3d.zoom(Number(e.target.dataset.zoom));
+});
+$('waktu').addEventListener('input', (e) => { stopPlay(); setTime(Number(e.target.value)); });
+$('putarBtn').addEventListener('click', togglePlay);
 $('cariForm').addEventListener('submit', search);
 $('pdfBtn').addEventListener('click', downloadPdf);
 $('salinBtn').addEventListener('click', copyReport);
@@ -624,6 +951,7 @@ $('kota').addEventListener('click', (e) => {
 $('riwayat').addEventListener('click', (e) => {
     const { open, del } = e.target.dataset;
     if (open) {
+        view.phase = 'hasil';
         location.hash = '#analisis';
         analyse(open);
     } else if (del) {

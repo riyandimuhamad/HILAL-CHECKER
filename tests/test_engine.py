@@ -45,6 +45,20 @@ class EngineTest(unittest.TestCase):
         ):
             self.assertEqual(engine.month_start(engine.parse_month(target)), expected, target)
 
+    def test_official_dates_match(self):
+        for target, official in engine.PENETAPAN.items():
+            data = engine.analyse(engine.parse_month(target))
+            self.assertEqual(data['awal_bulan'], official, target)
+            self.assertTrue(data['sidang_isbat'])
+
+    def test_track_agrees_with_sunset_values(self):
+        data = engine.analyse(engine.parse_month('1448-08'))
+        track, best = data['lintasan'], data['terbaik']
+        zero = track['menit'].index(0)
+        self.assertAlmostEqual(track['matahari'][zero][0], engine.HORIZON, delta=0.01)
+        self.assertAlmostEqual(track['bulan'][zero][0], best['tinggi'], delta=0.01)
+        self.assertAlmostEqual(track['elongasi'][zero], best['elongasi'], delta=0.01)
+
     def test_early_morning_conjunction_uses_wib_date(self):
         data = engine.analyse(engine.parse_month('1447-12'))
         self.assertEqual(data['tanggal_rukyat'], '2026-05-17')
