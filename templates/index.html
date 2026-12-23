@@ -96,9 +96,9 @@
             <div id="pengantar" class="wrap intro">
                 <h2>Dari mana angkanya</h2>
                 <dl class="rows">
-                    <div><dt>Data</dt><dd>Posisi Matahari dan Bulan dari efemeris NASA JPL DE421.</dd></div>
-                    <div><dt>Metode</dt><dd>Hisab hakiki: posisi Bulan dihitung di 42 lokasi pada saat Matahari terbenam di sana, memakai pustaka Skyfield.</dd></div>
-                    <div><dt>Lokasi</dt><dd>Hampir semua ibu kota provinsi dan beberapa titik lain, seperti Sabang, Pelabuhan Ratu, dan Bosscha. Daftarnya disusun untuk aplikasi ini, bukan daftar resmi titik rukyat pemerintah.</dd></div>
+                    <div><dt>Data</dt><dd>Posisi Matahari dan Bulan dari efemeris <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-178/178C.pdf" target="_blank" rel="noopener">NASA JPL DE421</a>. Berkas datanya tersedia di <a href="https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/" target="_blank" rel="noopener">server JPL</a>.</dd></div>
+                    <div><dt>Metode</dt><dd>Hisab hakiki: posisi Bulan dihitung di 42 lokasi pada saat Matahari terbenam di sana, memakai pustaka <a href="https://rhodesmill.org/skyfield/" target="_blank" rel="noopener">Skyfield</a>.</dd></div>
+                    <div><dt>Lokasi</dt><dd>Hampir semua ibu kota provinsi dan beberapa titik lain, seperti Sabang, Pelabuhan Ratu, dan Bosscha. Daftarnya disusun untuk aplikasi ini, bukan daftar resmi titik rukyat pemerintah. Gambar menampilkan lokasi dengan posisi hilal terbaik, yang berganti sesuai bulannya.</dd></div>
                     <div><dt>Kriteria</dt><dd>MABIMS, kesepakatan Menteri Agama Brunei Darussalam, Indonesia, Malaysia, dan Singapura: tinggi hilal minimal 3° dan elongasi minimal 6,4°.</dd></div>
                     <div><dt>Status hasil</dt><dd>Perkiraan. Untuk Ramadhan, Syawal, dan Zulhijjah, tanggal resmi diputuskan dalam sidang isbat Kementerian Agama setelah laporan rukyat masuk.</dd></div>
                     <div id="cocok" hidden><dt>Perbandingan</dt><dd></dd></div>
@@ -166,7 +166,7 @@
             <p>Hilal dianggap mungkin terlihat bila tingginya paling sedikit 3° dan elongasinya paling sedikit 6,4°. Kedua syarat harus terpenuhi di lokasi yang sama. Bila tidak ada satu pun lokasi yang memenuhi, bulan berjalan digenapkan 30 hari (istikmal).</p>
             <h2>Cara menghitung</h2>
             <ul>
-                <li>Posisi Matahari dan Bulan diambil dari efemeris NASA JPL DE421 melalui pustaka Skyfield.</li>
+                <li>Posisi Matahari dan Bulan diambil dari efemeris <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-178/178C.pdf" target="_blank" rel="noopener">NASA JPL DE421</a> melalui pustaka <a href="https://rhodesmill.org/skyfield/" target="_blank" rel="noopener">Skyfield</a>.</li>
                 <li>Tinggi hilal bersifat toposentris (dilihat dari permukaan Bumi), tanpa koreksi refraksi, dengan ketinggian tempat 0 meter.</li>
                 <li>Elongasi bersifat geosentris (dilihat dari pusat Bumi).</li>
                 <li>Kesimpulan nasional memakai 42 lokasi yang dipilih untuk aplikasi ini. Koordinatnya sudah dicocokkan dengan basis data GeoNames, dengan selisih paling jauh sekitar 7,5 km.</li>

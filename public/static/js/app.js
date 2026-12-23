@@ -20,7 +20,7 @@ const STEPS = 5;
 const DEG_PER_DAY = 12.19;
 const MODES = ['2d', '3d', 'angkasa'];
 // phase: 'awal', langkah 1 sampai 5, atau 'hasil'. minute dan days digerakkan penggeser waktu.
-const view = { phase: 'awal', mode: '2d', minute: 0, days: 0 };
+const view = { phase: 'awal', mode: '2d', minute: 0, days: 0, opened: 0 };
 let scene3d = null;
 let playing = 0;
 
@@ -349,7 +349,7 @@ function renderControls() {
     $('kendali').hidden = view.phase === 'awal' && view.mode === '2d';
     $('kendali3d').hidden = view.mode === '2d';
     $('petunjuk3d').textContent = view.mode === 'angkasa' || inSpace()
-        ? 'Geser gambar untuk memutar. Jarak tidak sesuai skala.' : 'Geser gambar untuk memutar';
+        ? 'Geser gambar untuk memutar. Jarak tidak sesuai skala.' : 'Geser gambar untuk memutar. Posisi sesuai hitungan, ukuran benda diperbesar.';
     const timed = view.phase !== 'awal';
     $('waktu').hidden = !timed;
     document.querySelector('.controls-top').hidden = !timed;
@@ -413,6 +413,7 @@ function togglePlay() {
 
 async function setMode(mode) {
     view.mode = mode;
+    view.opened += 1;
     store.set('tampilan', mode);
     document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
     if (mode !== '2d' && !scene3d) {
@@ -474,9 +475,9 @@ function drawScene() {
         scene3d.update({
             ...box, ...now, ...visible(), elongValue: now.elong,
             space: inSpace(), angle: view.days * DEG_PER_DAY, dusk: dusk(), minLimit: data.kriteria.tinggi, format: deg,
-            // Kamera kembali ke posisi awal hanya saat bulan atau jenis adegan berganti.
-            key: `${data.id}-${inSpace()}-${view.mode}`,
-            realistic: view.mode === 'angkasa', at, lat: best.lat, lon: best.lon, place: best.nama,
+            // Kamera kembali ke posisi awal saat bulan, langkah, atau tampilan berganti.
+            key: `${data.id}-${view.phase}-${view.mode}-${view.opened}`,
+            peak: best.tinggi, realistic: view.mode === 'angkasa', at, lat: best.lat, lon: best.lon, place: best.nama,
         });
     } else if (inSpace()) {
         drawOrbit(box);

@@ -51,6 +51,7 @@ Ketentuan yang dipakai:
 Daftarnya ada di `KOTA` dalam `engine.py` dan disusun untuk aplikasi ini. Ini bukan daftar resmi titik rukyat Kementerian Agama.
 
 - **Pilihan lokasi:** 36 ibu kota provinsi, ditambah Ternate, Sabang, Tuapejat (Mentawai), Pelabuhan Ratu, Bosscha (Lembang), dan Garut. Jawa Barat diwakili Bosscha, Pelabuhan Ratu, dan Garut, sedangkan Maluku Utara diwakili Ternate.
+- **Lokasi terbaik:** adegan dan rincian hasil memakai lokasi dengan posisi hilal terbaik pada bulan itu, sehingga tempatnya berganti. Untuk 25 bulan yang tersedia pada Desember 2026, lokasinya Sabang (11 bulan), Pelabuhan Ratu (8), dan Tuapejat (6).
 - **Pemeriksaan koordinat:** dicocokkan dengan [GeoNames](https://www.geonames.org) lewat API geocoding Open-Meteo pada Desember 2026. Selisihnya paling jauh sekitar 7,5 km. Bosscha tidak tercatat di sana, jadi dibandingkan dengan Lembang (1,4 km).
 - **Pengaruh selisih:** pada uji di Padang dan Palembang untuk Sya'ban 1448 H, menggeser titik sejauh 7,5 km mengubah tinggi dan elongasi paling banyak 0,01°.
 
@@ -101,7 +102,7 @@ Untuk ketiga bulan itu, halaman hasil menampilkan baris "Penetapan pemerintah". 
 
 ![Langkah elongasi dalam 2D](img/langkah-2d.jpg)
 
-**3D** menampilkan kubah langit dengan pengamat di tengahnya. Tinggi hilal dan elongasi digambar sebagai bidang sudut.
+**3D** menampilkan langit barat dari belakang pengamat. Tinggi hilal dan elongasi digambar sebagai bidang sudut dari pengamat ke Bulan dan Matahari. Posisi keduanya sesuai hitungan dan skalanya sama dengan 2D, sedangkan ukuran bendanya diperbesar supaya terlihat.
 
 ![Langkah elongasi dalam 3D](img/langkah-3d.jpg)
 
@@ -260,6 +261,7 @@ Kesalahan versi lama yang sudah diperbaiki:
 
 ## 13. Batasan
 
+- Adegan 2D dan 3D menggambar posisi yang terlihat dari permukaan Bumi, sedangkan angka elongasi dihitung dari pusat Bumi. Karena itu jarak di gambar bisa berbeda sekitar 1° dari angkanya.
 - Hasilnya tidak menggantikan sidang isbat atau laporan rukyat di lapangan.
 - Ketinggian tempat, refraksi, dan halangan di ufuk tidak diperhitungkan.
 - Pada langkah 1, orbit Bulan di gambar disederhanakan menjadi lingkaran. Waktu ijtima' tetap berasal dari DE421.
@@ -270,7 +272,7 @@ Kesalahan versi lama yang sudah diperbaiki:
 
 | Kebutuhan | Sumber |
 | --- | --- |
-| Efemeris | NASA JPL DE421 |
+| Efemeris | NASA JPL DE421: [laporan ilmiah](https://ipnpr.jpl.nasa.gov/progress_report/42-178/178C.pdf), [berkas data](https://ssd.jpl.nasa.gov/ftp/eph/planets/bsp/) |
 | Perhitungan | [Skyfield](https://rhodesmill.org/skyfield/), NumPy |
 | Server | Flask, Gunicorn |
 | Peta | Leaflet, OpenStreetMap |
