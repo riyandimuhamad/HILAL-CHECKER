@@ -16,20 +16,19 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script defer src="{{ url_for('static', filename='js/app.js') }}"></script>
 </head>
-<body>
+<body data-page="analisis">
     <a class="skip" href="#konten">Langsung ke isi</a>
 
     <header class="topbar">
         <div class="wrap topbar-in">
             <a class="brand" href="#analisis">
-                <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M20.5 4.5a12 12 0 1 0 7 17.2A10.2 10.2 0 0 1 20.5 4.5z" fill="currentColor"/></svg>
-                <span>Hilal Checker</span>
+                Hilal Checker
             </a>
             <nav aria-label="Utama">
                 <a href="#analisis" data-nav="analisis">Analisis</a>
@@ -42,83 +41,77 @@
         </div>
     </header>
 
-    <main id="konten" class="wrap" tabindex="-1">
-        <p class="today"><span id="tglMasehi"></span><span id="tglHijriah"></span><time id="liveClock"></time></p>
+    <main id="konten" tabindex="-1">
 
         <section id="view-analisis" data-view="analisis" aria-label="Analisis">
-            <div class="picker">
-                <label for="targetBulan">Awal bulan yang dihitung</label>
-                <select id="targetBulan" disabled><option>Memuat daftar bulan…</option></select>
+            <div class="scene" id="scene">
+                <div id="langit"></div>
+                <div class="stepper"><div class="wrap">
+                    <button type="button" id="prevBtn" aria-label="Bulan sebelumnya" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+                    <select id="targetBulan" aria-label="Bulan hijriah" disabled><option>Memuat bulan</option></select>
+                    <button type="button" id="nextBtn" aria-label="Bulan berikutnya" disabled><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+                </div></div>
+                <div class="wrap scene-in">
+                    <div class="scene-text" aria-live="polite">
+                        <h1 id="judul">Menghitung posisi hilal</h1>
+                        <p id="ringkasan"></p>
+                    </div>
+                </div>
             </div>
 
-            <div id="errorBox" class="error" role="alert" hidden>
-                <p id="errorText"></p>
-                <button type="button" class="btn" id="retryBtn">Coba lagi</button>
+            <div class="wrap">
+                <div id="errorBox" class="error" role="alert" hidden>
+                    <p id="errorText"></p>
+                    <button type="button" class="btn" id="retryBtn">Coba lagi</button>
+                </div>
             </div>
 
-            <div id="hasil" aria-busy="true">
-                <div class="verdict">
-                    <div class="verdict-text">
-                        <h1 id="judul" aria-live="polite">Menghitung posisi hilal…</h1>
-                        <p id="ringkasan" class="lead"></p>
-                        <div id="ukuran" class="gauges"></div>
+            <div id="hasil" class="wrap" aria-busy="true">
+                <div class="detail">
+                    <div>
+                        <h2 id="judulDetail"></h2>
+                        <p id="alasan"></p>
                         <div class="actions">
-                            <button type="button" class="btn btn-main" id="pdfBtn" disabled>Unduh PDF</button>
+                            <button type="button" class="btn" id="pdfBtn" disabled>Unduh PDF</button>
                             <button type="button" class="btn" id="salinBtn" disabled>Salin laporan</button>
                         </div>
                     </div>
-                    <figure class="sky">
-                        <div id="langit"></div>
-                        <figcaption id="langitKet"></figcaption>
-                    </figure>
+                    <dl id="metrik" class="rows"></dl>
                 </div>
-
-                <dl id="metrik" class="metrics"></dl>
 
                 <div class="map-block">
                     <div class="map-head">
-                        <h2>Sebaran di Indonesia</h2>
-                        <p>Klik peta atau cari tempat untuk menghitung posisi hilal di titik itu.</p>
-                    </div>
-                    <div class="map-main">
-                        <div id="map" role="application" aria-label="Peta visibilitas hilal"></div>
-                        <ul class="legend">
-                            <li><i style="--c:var(--map-pass)"></i>Memenuhi kriteria</li>
-                            <li><i style="--c:var(--map-near)"></i>Tinggi ≥ 3°, elongasi kurang</li>
-                            <li><i style="--c:var(--map-low)"></i>Tinggi 0° sampai 3°</li>
-                            <li><i style="--c:var(--map-below)"></i>Di bawah ufuk</li>
-                        </ul>
-                    </div>
-                    <aside class="spot" aria-label="Hasil per lokasi">
-                        <form id="cariForm" role="search">
-                            <label for="inputLokasi">Cari lokasi</label>
-                            <div class="search-row">
-                                <input id="inputLokasi" type="search" placeholder="Contoh: Pantai Anyer" autocomplete="off" required>
-                                <button class="btn btn-main" id="cariBtn">Cari</button>
-                            </div>
+                        <div>
+                            <h2>Tinggi hilal di Indonesia</h2>
+                            <p>Klik titik mana pun di peta, atau cari nama tempat.</p>
+                        </div>
+                        <form id="cariForm" class="search" role="search">
+                            <label class="sr" for="inputLokasi">Cari lokasi</label>
+                            <input id="inputLokasi" type="search" placeholder="Contoh: Pantai Anyer" autocomplete="off" required>
+                            <button id="cariBtn">Cari</button>
                         </form>
-                        <div id="lokasi" aria-live="polite"></div>
-                    </aside>
+                    </div>
+                    <div id="map" role="application" aria-label="Peta tinggi hilal"></div>
+                    <p class="map-note" id="petaKet"></p>
+                    <div id="lokasi" aria-live="polite"></div>
                 </div>
 
                 <div class="table-block">
                     <h2>Hasil per kota</h2>
-                    <div class="table-scroll">
-                        <table>
-                            <thead><tr>
-                                <th scope="col">Lokasi</th><th scope="col">Tinggi</th><th scope="col">Elongasi</th>
-                                <th scope="col">Maghrib</th><th scope="col" class="opt">Umur</th>
-                                <th scope="col" class="opt">Mukuts</th><th scope="col">Kriteria</th>
-                            </tr></thead>
-                            <tbody id="kota"></tbody>
-                        </table>
-                    </div>
+                    <table>
+                        <thead><tr>
+                            <th scope="col">Lokasi</th><th scope="col">Tinggi</th><th scope="col">Elongasi</th>
+                            <th scope="col">Maghrib</th><th scope="col" class="opt">Umur</th>
+                            <th scope="col" class="opt">Mukuts</th><th scope="col">Kriteria</th>
+                        </tr></thead>
+                        <tbody id="kota"></tbody>
+                    </table>
                     <button type="button" class="btn" id="semuaBtn" hidden></button>
                 </div>
             </div>
         </section>
 
-        <section id="view-riwayat" data-view="riwayat" hidden>
+        <section id="view-riwayat" data-view="riwayat" class="wrap page" hidden>
             <div class="view-head">
                 <h1>Riwayat</h1>
                 <button type="button" class="btn" id="bersihkanBtn">Hapus semua</button>
@@ -126,7 +119,7 @@
             <ul id="riwayat" class="history"></ul>
         </section>
 
-        <section id="view-tentang" data-view="tentang" class="about" hidden>
+        <section id="view-tentang" data-view="tentang" class="wrap page about" hidden>
             <h1>Tentang perhitungan ini</h1>
             <p>Hilal Checker menghitung posisi Bulan saat Matahari terbenam pada hari terjadinya ijtima', lalu membandingkannya dengan kriteria MABIMS yang dipakai di Indonesia.</p>
             <h2>Kriteria MABIMS</h2>
@@ -136,7 +129,7 @@
                 <li>Posisi Matahari dan Bulan diambil dari efemeris NASA JPL DE421 melalui pustaka Skyfield.</li>
                 <li>Tinggi hilal bersifat toposentris (dilihat dari permukaan Bumi), tanpa koreksi refraksi, dengan ketinggian tempat 0 meter.</li>
                 <li>Elongasi bersifat geosentris (dilihat dari pusat Bumi).</li>
-                <li>Kesimpulan nasional memakai 42 kota dan lokasi rukyat. Warna peta memakai grid 0,5°.</li>
+                <li>Kesimpulan nasional memakai 42 kota dan lokasi rukyat. Garis peta memakai grid 0,5°.</li>
                 <li>Tanggal hijriah di halaman ini mengikuti hisab yang sama dan berganti pada tengah malam.</li>
             </ul>
             <h2>Batasan</h2>
@@ -148,7 +141,7 @@
         </section>
     </main>
 
-    <footer class="wrap foot">© 2026 Riyandi Muhamad Rizki</footer>
+    <footer class="wrap foot"><span id="hariIni"></span><span>© 2026 Riyandi Muhamad Rizki</span></footer>
     <div id="toast" class="toast" role="status" hidden></div>
     <noscript><p class="wrap">Halaman ini membutuhkan JavaScript.</p></noscript>
 </body>

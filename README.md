@@ -25,6 +25,13 @@ python app.py
 
 Buka http://localhost:5000. Port dapat diubah lewat variabel lingkungan `PORT`.
 
+## Deploy ke Vercel
+1. Push repositori ini ke GitHub.
+2. Buka [vercel.com/new](https://vercel.com/new), masuk dengan GitHub, lalu impor repositori ini.
+3. Biarkan semua pengaturan bawaan (framework: Flask) dan pilih **Deploy**.
+
+Konfigurasinya ada di `vercel.json`, versi Python di `.python-version`. Berkas di `public/` dilayani CDN Vercel.
+
 ## Pengujian
 ```bash
 python -m unittest discover tests

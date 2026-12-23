@@ -4,3 +4,4 @@ venv/
 .venv/
 .env
 hilal_cache.json
+.vercel/

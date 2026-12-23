@@ -9,7 +9,8 @@ const JSPDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.
 
 let data = null;
 let nearestId = null;
-let map, overlay, cityLayer, marker;
+let map, mapLayer, marker;
+let hijri = '';
 let showAll = false;
 let predictRequest = 0;
 let spotRequest = 0;
@@ -96,28 +97,31 @@ function toast(message, undo) {
 function route() {
     const name = ['riwayat', 'tentang'].find((v) => location.hash === `#${v}`) || 'analisis';
     document.querySelectorAll('[data-view]').forEach((el) => { el.hidden = el.dataset.view !== name; });
+    document.body.dataset.page = name;
     document.querySelectorAll('[data-nav]').forEach((el) => {
         if (el.dataset.nav === name) el.setAttribute('aria-current', 'page');
         else el.removeAttribute('aria-current');
     });
     if (location.hash !== '#konten') window.scrollTo(0, 0);
     if (name === 'riwayat') renderHistory();
-    if (name === 'analisis' && map) map.invalidateSize();
+    if (name === 'analisis' && data) {
+        drawSky();
+        if (map) map.invalidateSize();
+    }
 }
 
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 function toggleTheme() {
     document.documentElement.dataset.theme = isDark() ? 'light' : 'dark';
     store.set('theme', isDark() ? 'dark' : 'light');
-    if (data && map) renderMap();
 }
 
 function tick() {
     const now = new Date();
-    $('liveClock').textContent = `${now.toLocaleTimeString('id-ID', { timeZone: WIB })} WIB`;
-    $('tglMasehi').textContent = now.toLocaleDateString('id-ID', {
+    const date = now.toLocaleDateString('id-ID', {
         timeZone: WIB, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
     });
+    $('hariIni').textContent = `${date}${hijri && ` / ${hijri}`}, ${clock(now, 7)}`;
 }
 
 /* ---------- Analisis ---------- */
@@ -125,10 +129,11 @@ function tick() {
 async function loadMonths() {
     const { data: m } = await getJson('/api/months');
     const h = m.hari_ini.hijriah;
-    $('tglHijriah').textContent = `${h.hari} ${h.bulan} ${h.tahun} H`;
+    hijri = `${h.hari} ${h.bulan} ${h.tahun} H`;
+    tick();
     nearestId = m.terdekat;
     const option = (x) =>
-        `<option value="${x.id}">${esc(x.nama)}${x.id === nearestId ? ' (terdekat)' : ''}</option>`;
+        `<option value="${x.id}">${esc(x.nama)}</option>`;
     $('targetBulan').innerHTML =
         `<optgroup label="Mendatang">${m.mendatang.map(option).join('')}</optgroup>` +
         `<optgroup label="Sudah lewat">${m.lampau.map(option).join('')}</optgroup>`;
@@ -158,7 +163,7 @@ function showError(message, retry) {
 async function analyse(target, remember = true) {
     const request = ++predictRequest;
     $('errorBox').hidden = true;
-    $('hasil').setAttribute('aria-busy', 'true');
+    setBusy(true);
     $('pdfBtn').disabled = $('salinBtn').disabled = true;
     try {
         const res = await getJson(`/api/predict?target=${encodeURIComponent(target)}`);
@@ -167,7 +172,7 @@ async function analyse(target, remember = true) {
         ensureOption(data);
         render();
         if (remember) saveHistory();
-        $('hasil').setAttribute('aria-busy', 'false');
+        setBusy(false);
         $('pdfBtn').disabled = $('salinBtn').disabled = false;
     } catch (err) {
         if (request === predictRequest) showError(err.message, () => analyse(target, remember));
@@ -179,6 +184,20 @@ function ensureOption(d) {
     const select = $('targetBulan');
     if (![...select.options].some((o) => o.value === d.id)) select.add(new Option(d.bulan, d.id));
     select.value = d.id;
+    const ids = monthIds();
+    $('prevBtn').disabled = ids.indexOf(d.id) <= 0;
+    $('nextBtn').disabled = ids.indexOf(d.id) === ids.length - 1;
+}
+
+const monthIds = () => [...$('targetBulan').options].map((o) => o.value).sort();
+function step(delta) {
+    const ids = monthIds();
+    const next = ids[ids.indexOf($('targetBulan').value) + delta];
+    if (next) analyse(next);
+}
+
+function setBusy(busy) {
+    ['hasil', 'langit'].forEach((id) => $(id).setAttribute('aria-busy', busy));
 }
 
 function summary() {
@@ -190,82 +209,96 @@ function summary() {
 }
 const headline = () => `Hilal ${data.bulan.replace(/ (?=\d|H$)/g, '\u00a0')} ${data.lolos ? 'memenuhi' : 'belum memenuhi'} kriteria MABIMS`;
 
-function gauge(label, value, min) {
-    const max = Math.max(min * 2, value * 1.1);
-    const ok = value >= min;
-    return `<div>
-        <div class="gauge-top"><span>${label}</span><span><strong class="${ok ? 'ok' : 'no'}">${deg(value)}</strong> <small>minimal ${num(min, min % 1 ? 1 : 0)}°</small></span></div>
-        <div class="bar" style="--c:var(${ok ? '--pass' : '--fail'})"><b style="width:${Math.max(0, value / max * 100)}%"></b><i style="left:${min / max * 100}%"></i></div>
-    </div>`;
-}
-
 function render() {
     const best = data.terbaik;
-    $('judul').textContent = headline();
-    $('ringkasan').textContent = summary();
-    $('ukuran').innerHTML =
-        gauge(`Tinggi hilal di ${esc(best.nama)}`, best.tinggi, data.kriteria.tinggi) +
-        gauge(`Elongasi di ${esc(best.nama)}`, best.elongasi, data.kriteria.elongasi);
-    $('langit').innerHTML = skySvg(best);
-    $('langitKet').textContent =
-        `Langit barat di ${best.nama} saat Matahari terbenam, ${clock(best.maghrib, best.utc_offset)}. Ukuran Bulan diperbesar, sudutnya sesuai skala.`;
+    const { tinggi, elongasi } = data.kriteria;
+    $('judul').innerHTML = `1 ${esc(data.bulan)} <span>${longDate(data.awal_bulan)}</span>`;
+    $('ringkasan').textContent = data.lolos
+        ? `Pada petang ${longDate(data.tanggal_rukyat)}, hilal memenuhi kriteria MABIMS di ${data.jumlah_lolos} dari ${data.kota.length} lokasi.`
+        : `Pada petang ${longDate(data.tanggal_rukyat)}, hilal belum memenuhi kriteria MABIMS di lokasi mana pun.`;
+    $('judulDetail').textContent = data.lolos ? 'Hilal mungkin terlihat' : 'Hilal belum mungkin terlihat';
+    $('alasan').textContent = reason(best);
+    const limit = (value) => `<small>minimal ${num(value, value % 1 ? 1 : 0)}°</small>`;
     $('metrik').innerHTML = [
+        ['Tinggi hilal', deg(best.tinggi) + limit(tinggi), 'big'],
+        ['Elongasi', deg(best.elongasi) + limit(elongasi), 'big'],
         ["Ijtima'", dateTimeWib(data.ijtima)],
-        ['Tanggal rukyat', longDate(data.tanggal_rukyat)],
+        ['Matahari terbenam', clock(best.maghrib, best.utc_offset)],
         ['Umur hilal', age(best.umur)],
-        ['Iluminasi', `${num(best.iluminasi)}%`],
         ['Mukuts', lag(best)],
-    ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+        ['Iluminasi', `${num(best.iluminasi)}%`],
+    ].map(([k, v, cls = '']) => `<div class="${cls}"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
     showAll = false;
+    drawSky();
     renderTable();
     renderMap();
     showSpot(best, best.nama);
 }
 
-/* Diagram ufuk: azimut dan tinggi memakai skala derajat yang sama. */
-function skySvg(p) {
-    const narrow = $('langit').clientWidth < 460;
-    const W = narrow ? 360 : 560, H = narrow ? 290 : 380;
+function reason(best) {
+    const intro = `Angka di sini untuk ${best.nama}, lokasi dengan posisi hilal terbaik.`;
+    if (data.lolos) return `${intro} Tinggi dan elongasinya sama-sama melewati batas, jadi bulan baru dimulai keesokan harinya.`;
+    const low = best.tinggi < data.kriteria.tinggi;
+    const near = best.elongasi < data.kriteria.elongasi;
+    const what = low && near ? 'Tinggi dan elongasinya masih' : low ? 'Tingginya masih' : 'Elongasinya masih';
+    return `${intro} ${what} di bawah batas, jadi bulan berjalan digenapkan 30 hari.`;
+}
+
+/* Pemandangan ufuk: azimut dan tinggi memakai skala derajat yang sama. */
+function drawSky() {
+    const p = data.terbaik;
+    const scene = $('scene');
+    const W = scene.clientWidth;
+    if (!W) return;
+    const narrow = W < 760;
+    const horizon = narrow ? 330 : Math.min(470, Math.max(360, window.innerHeight * 0.52));
+    const top = narrow ? 140 : 110;
+    const k = Math.min((horizon - top) / Math.max(6, p.tinggi + 0.8), narrow ? 34 : 60);
     const diff = ((p.azimut_bulan - p.azimut_matahari + 540) % 360) - 180;
-    const top = Math.max(7, p.tinggi + 2.5);
-    const bottom = Math.min(-2.5, p.tinggi - 2);
-    const k = Math.min(H / (top - bottom), W / (Math.abs(diff) + 7));
-    const midAz = p.azimut_matahari + diff / 2;
-    const horizon = H + bottom * k;
-    const x = (az) => W / 2 + (((az - midAz + 540) % 360) - 180) * k;
-    const y = (alt) => horizon - alt * k;
-    const sx = x(p.azimut_matahari), sy = y(-0.83), mx = x(p.azimut_bulan), my = y(p.tinggi);
-    const r = 13;
+    const depth = Math.max(0, -p.tinggi * k);
+    scene.style.setProperty('--horizon', `${horizon + (narrow ? Math.max(depth, 0.83 * k) - 4 : 0)}px`);
+    const H = scene.clientHeight;
+
+    const midX = W * (narrow ? 0.6 : 0.72);
+    const azAt = (px) => p.azimut_matahari + diff / 2 + (px - midX) / k;
+    const x = (az) => midX + (az - p.azimut_matahari - diff / 2) * k;
+    const mx = x(p.azimut_matahari + diff), my = horizon - p.tinggi * k;
+    const sx = x(p.azimut_matahari), sy = horizon + 0.83 * k;
+    const r = narrow ? 17 : 24;
     const tilt = Math.atan2(sy - my, sx - mx) * 180 / Math.PI;
-    const labelLeft = mx < sx ? mx > 130 : mx > W - 130;
+    const limit = horizon - data.kriteria.tinggi * k;
+    const side = diff < 0 ? -1 : 1;
+    const anchor = side < 0 ? 'end' : 'start';
+    const edge = W >= 1240 ? (W - 1240) / 2 + 40 : Math.min(40, Math.max(20, W * 0.04));
+    const below = p.tinggi < 0;
 
     let ticks = '';
-    const half = W / 2 / k;
-    for (let az = Math.ceil((midAz - half) / 5) * 5; az <= midAz + half; az += 5) {
-        const px = x(az);
-        if (px < 24 || px > W - 24) continue;
-        ticks += `<path d="M${px} ${horizon}v6" stroke="#dbe6ea"/>` +
-            `<text x="${px}" y="${H - 9}" text-anchor="middle">${az === 270 ? 'Barat 270' : az}°</text>`;
+    for (let az = Math.ceil(azAt(0) / 5) * 5; az <= azAt(W); az += 5) {
+        ticks += `<path d="M${x(az)} ${horizon}v7" stroke="#fff" stroke-opacity=".6"/>`;
+        if (az === 270 && Math.abs(x(az) - sx) > 0.83 * k + 40) {
+            ticks += `<text x="${x(az)}" y="${horizon + 24}" text-anchor="middle" fill="#cfd7e4">Barat</text>`;
+        }
     }
-    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bulan berada ${deg(Math.abs(p.tinggi))} ${p.tinggi < 0 ? 'di bawah' : 'di atas'} ufuk, elongasi ${deg(p.elongasi)} dari Matahari" font-family="inherit" font-size="13" fill="#e9f1f3">
+    $('langit').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" font-size="14" aria-label="Langit barat di ${esc(p.nama)} saat Matahari terbenam. Bulan ${deg(Math.abs(p.tinggi))} ${below ? 'di bawah' : 'di atas'} ufuk.">
         <defs>
-            <linearGradient id="senja" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#132c3d"/><stop offset=".6" stop-color="#2c5265"/><stop offset="1" stop-color="#8a5a45"/></linearGradient>
+            <linearGradient id="udara" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1a30"/><stop offset=".45" stop-color="#2a4166"/><stop offset=".76" stop-color="#6d6c86"/><stop offset=".92" stop-color="#b98374"/><stop offset="1" stop-color="#dfa06a"/></linearGradient>
+            <radialGradient id="terang"><stop offset="0" stop-color="#ffd08a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd08a" stop-opacity="0"/></radialGradient>
+            <linearGradient id="laut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#28344c"/><stop offset=".35" stop-color="#131e34"/><stop offset="1" stop-color="#0b1424"/></linearGradient>
         </defs>
-        <rect width="${W}" height="${horizon}" fill="url(#senja)"/>
-        <rect y="${horizon}" width="${W}" height="${H - horizon}" fill="#0c1b22"/>
-        <circle cx="${sx}" cy="${sy}" r="${0.83 * k}" fill="#f3b45f" fill-opacity=".25" stroke="#f3b45f"/>
-        <text x="${sx + 0.83 * k + 8}" y="${sy + 5}" fill="#f3b45f">Matahari</text>
-        <path d="M0 ${y(3)}H${W}" stroke="#e9f1f3" stroke-dasharray="6 6" opacity=".75"/>
-        <text x="14" y="${y(3) - 8}">Batas tinggi 3°</text>
-        <path d="M0 ${horizon}H${W}" stroke="#dbe6ea"/>
-        <text x="14" y="${horizon - 8}">Ufuk</text>
-        <path d="M${mx} ${my}V${horizon}" stroke="#f6dfa4" stroke-width="1.5" opacity=".8"/>
-        <g transform="translate(${mx} ${my}) rotate(${tilt})">
-            <circle r="${r}" fill="#1b3442" stroke="#f6dfa4" stroke-opacity=".35"/>
-            <path d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${r * 1.35} ${r * 1.35} 0 0 0 0 ${-r}z" fill="#f6dfa4"/>
-        </g>
-        <text x="${mx + (labelLeft ? -22 : 22)}" y="${my + 5}" text-anchor="${labelLeft ? 'end' : 'start'}" font-size="16" font-weight="700" fill="#f6dfa4" stroke="#17303f" stroke-width="4" paint-order="stroke">Bulan ${deg(p.tinggi)}</text>
+        <rect width="${W}" height="${horizon}" fill="url(#udara)"/>
+        <ellipse cx="${sx}" cy="${horizon}" rx="${W * 0.42}" ry="${horizon * 0.3}" fill="url(#terang)"/>
+        <rect y="${horizon}" width="${W}" height="${H - horizon}" fill="url(#laut)"/>
+        <path d="M0 ${limit}H${W}" stroke="#fff" stroke-opacity=".55" stroke-dasharray="2 6"/>
+        <text x="${edge}" y="${limit - 9}" fill="#fff">Batas tinggi 3°</text>
+        <circle cx="${sx}" cy="${sy}" r="${0.83 * k}" fill="none" stroke="#f0b884" stroke-opacity=".7"/>
+        <text x="${k > 40 ? sx : sx + 0.83 * k + 8}" y="${sy + 5}" text-anchor="${k > 40 ? 'middle' : 'start'}" fill="#f0b884" font-size="13">Matahari</text>
         ${ticks}
+        <g transform="translate(${mx} ${my}) rotate(${tilt})" ${below ? 'opacity=".75"' : ''}>
+            <circle r="${r}" fill="#fff" fill-opacity=".07" stroke="#fff" stroke-opacity=".22"/>
+            <path d="M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${r * 1.1} ${r * 1.1} 0 0 0 0 ${-r}z" fill="#fff6dd"/>
+        </g>
+        <text x="${mx + side * (r + 14)}" y="${my - 2}" text-anchor="${anchor}" font-size="${narrow ? 20 : 26}" font-weight="500" fill="#fff">${deg(p.tinggi)}</text>
+        <text x="${mx + side * (r + 14)}" y="${my + 17}" text-anchor="${anchor}" fill="#fff">${below ? 'Bulan sudah terbenam' : 'Tinggi Bulan'}</text>
     </svg>`;
 }
 
@@ -275,7 +308,7 @@ function renderTable() {
         <td><button type="button" class="city" data-i="${data.kota.indexOf(r)}">${esc(r.nama)}</button></td>
         <td>${deg(r.tinggi)}</td><td>${deg(r.elongasi)}</td><td>${clock(r.maghrib, r.utc_offset)}</td>
         <td class="opt">${age(r.umur)}</td><td class="opt">${r.mukuts > 0 ? `${r.mukuts} menit` : '0 menit'}</td>
-        <td class="${r.lolos ? 'ok' : 'no'}">${r.lolos ? 'Memenuhi' : 'Belum'}</td></tr>`).join('');
+        <td class="${r.lolos ? 'yes' : 'not'}">${r.lolos ? 'Memenuhi' : 'Belum'}</td></tr>`).join('');
     $('semuaBtn').hidden = false;
     $('semuaBtn').textContent = showAll ? 'Ringkas daftar' : `Tampilkan semua ${data.kota.length} lokasi`;
 }
@@ -297,55 +330,61 @@ function renderMap() {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19,
         }).addTo(map);
     }
-    if (overlay) overlay.remove();
-    if (cityLayer) cityLayer.remove();
-
+    if (mapLayer) mapLayer.remove();
+    mapLayer = L.layerGroup().addTo(map);
     const g = data.grid;
-    overlay = L.imageOverlay(gridImage(g), [
-        [g.lat0, g.lon0],
-        [g.lat0 + (g.baris - 1) * g.step, g.lon0 + (g.kolom - 1) * g.step],
-    ], { opacity: 0.55 }).addTo(map);
+    const { tinggi, elongasi } = data.kriteria;
 
-    cityLayer = L.layerGroup(data.kota.map((r) => L.circleMarker([r.lat, r.lon], {
-        radius: 5, weight: 1.5, color: '#ffffff', fillColor: r.lolos ? '#17693f' : '#9a3a26', fillOpacity: 1,
-        bubblingMouseEvents: false,
-    }).bindTooltip(`${esc(r.nama)}: ${deg(r.tinggi)}`).on('click', () => showSpot(r, r.nama)))).addTo(map);
+    const low = Math.ceil(Math.min(...g.tinggi)), high = Math.floor(Math.max(...g.tinggi));
+    for (let level = low; level <= high; level++) isoline(g, g.tinggi, level, 'iso', 1, `${num(level, 0)}°`);
+    if (data.lolos) isoline(g, g.elongasi, elongasi, 'iso-limit', 2.5, 'Elongasi 6,4°');
+    if (data.lolos) isoline(g, g.tinggi, tinggi, 'iso-limit', 2.5);
+
+    data.kota.forEach((r) => L.circleMarker([r.lat, r.lon], {
+        radius: 5, weight: 1.5, fillOpacity: 1, className: r.lolos ? 'dot-pass' : 'dot', bubblingMouseEvents: false,
+    }).bindTooltip(`${esc(r.nama)}: ${deg(r.tinggi)}`).on('click', () => showSpot(r, r.nama)).addTo(mapLayer));
+
+    $('petaKet').textContent = 'Garis menghubungkan tempat dengan tinggi hilal yang sama. ' + (data.lolos
+        ? 'Titik biru memenuhi kriteria, titik kosong belum. Garis biru adalah batas kriteria.'
+        : 'Titik menandai kota yang dihitung.');
 }
 
-function gridImage(g) {
-    const zoom = 6;
-    const canvas = document.createElement('canvas');
-    canvas.width = (g.kolom - 1) * zoom;
-    canvas.height = (g.baris - 1) * zoom;
-    const ctx = canvas.getContext('2d');
-    const image = ctx.createImageData(canvas.width, canvas.height);
-    const css = getComputedStyle(document.documentElement);
-    const rgb = (name) => css.getPropertyValue(name).trim().match(/[0-9a-f]{2}/gi).map((h) => parseInt(h, 16));
-    const colors = { pass: rgb('--map-pass'), near: rgb('--map-near'), low: rgb('--map-low'), below: rgb('--map-below') };
-    const sample = (values, row, col) => {
-        const r = Math.floor(row), c = Math.floor(col), fr = row - r, fc = col - c, i = r * g.kolom + c;
-        return (values[i] * (1 - fc) + values[i + 1] * fc) * (1 - fr) +
-            (values[i + g.kolom] * (1 - fc) + values[i + g.kolom + 1] * fc) * fr;
-    };
-    for (let py = 0; py < canvas.height; py++) {
-        const row = (canvas.height - py - 0.5) / zoom;
-        for (let px = 0; px < canvas.width; px++) {
-            const col = (px + 0.5) / zoom;
-            const alt = sample(g.tinggi, row, col), elong = sample(g.elongasi, row, col);
-            const c = alt < 0 ? colors.below
-                : alt < data.kriteria.tinggi ? colors.low
-                : elong < data.kriteria.elongasi ? colors.near : colors.pass;
-            image.data.set([c[0], c[1], c[2], 255], (py * canvas.width + px) * 4);
+/* Marching squares pada grid; tiap sel menyumbang paling banyak dua ruas garis. */
+function isoline(g, values, level, className, weight, label) {
+    const at = (r, c) => values[r * g.kolom + c];
+    const point = (r, c) => [g.lat0 + r * g.step, g.lon0 + c * g.step];
+    const segments = [];
+    for (let r = 0; r < g.baris - 1; r++) {
+        for (let c = 0; c < g.kolom - 1; c++) {
+            const corners = [[r, c], [r, c + 1], [r + 1, c + 1], [r + 1, c]];
+            const cross = [];
+            corners.forEach(([r1, c1], i) => {
+                const [r2, c2] = corners[(i + 1) % 4];
+                const a = at(r1, c1) - level, b = at(r2, c2) - level;
+                if ((a < 0) !== (b < 0)) {
+                    const t = a / (a - b);
+                    cross.push(point(r1 + (r2 - r1) * t, c1 + (c2 - c1) * t));
+                }
+            });
+            for (let i = 0; i + 1 < cross.length; i += 2) segments.push([cross[i], cross[i + 1]]);
         }
     }
-    ctx.putImageData(image, 0, 0);
-    return canvas.toDataURL();
+    // Potongan pendek di sudut grid hanya mengotori peta.
+    if (segments.length < 6) return;
+    L.polyline(segments, { className, weight, opacity: 0.8, interactive: false }).addTo(mapLayer);
+    if (!label) return;
+    const goal = className === 'iso' ? 2.6 : -9.5;
+    const spot = segments.reduce((a, b) => (Math.abs(b[0][0] - goal) < Math.abs(a[0][0] - goal) ? b : a))[0];
+    L.marker(spot, {
+        icon: L.divIcon({ className: 'iso-label', html: label, iconSize: [className === 'iso' ? 34 : 100, 20] }),
+        interactive: false, keyboard: false,
+    }).addTo(mapLayer);
 }
 
 /* ---------- Lokasi ---------- */
 
 function spotMessage(text) {
-    $('lokasi').innerHTML = `<p class="note" style="margin:0">${esc(text)}</p>`;
+    $('lokasi').innerHTML = `<p class="note">${esc(text)}</p>`;
 }
 
 async function locate(lat, lon, name, request = ++spotRequest) {
@@ -361,18 +400,17 @@ async function locate(lat, lon, name, request = ++spotRequest) {
 function showSpot(row, name) {
     const request = ++spotRequest;
     $('lokasi').innerHTML = `
-        <h3>${esc(name)}</h3>
-        <p class="status ${row.lolos ? 'ok' : 'no'}">${row.lolos ? 'Memenuhi kriteria' : 'Belum memenuhi kriteria'}</p>
+        <div class="spot-head"><h3>${esc(name)}</h3>
+        <p>${row.lolos ? 'Memenuhi kriteria' : 'Belum memenuhi kriteria'}</p></div>
         <dl>${[
             ['Tinggi hilal', deg(row.tinggi)], ['Elongasi', deg(row.elongasi)],
-            ['Maghrib', clock(row.maghrib, row.utc_offset)], ['Umur', age(row.umur)],
-            ['Mukuts', lag(row)], ['Koordinat', `${num(row.lat)}, ${num(row.lon)}`],
+            ['Maghrib', clock(row.maghrib, row.utc_offset)], ['Umur', age(row.umur)], ['Mukuts', lag(row)],
         ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}
-        <div><dt>Tutupan awan</dt><dd id="awan">Memuat…</dd></div></dl>`;
+        <div><dt>Tutupan awan</dt><dd id="awan">Memuat</dd></div></dl>`;
     if (map) {
         if (marker) marker.remove();
         marker = L.circleMarker([row.lat, row.lon], {
-            radius: 11, weight: 3, className: 'spot-ring', fill: false, interactive: false,
+            radius: 11, weight: 3, className: 'ring', fill: false, interactive: false,
         }).addTo(map);
         if (!map.getBounds().contains([row.lat, row.lon])) map.panTo([row.lat, row.lon]);
     }
@@ -509,7 +547,7 @@ function buildPdf(doc) {
         doc.setFontSize(size);
         doc.setTextColor(...color);
     };
-    doc.setFillColor(15, 79, 92);
+    doc.setFillColor(14, 26, 48);
     doc.rect(0, 0, 210, 32, 'F');
     font(18, 'bold', [255, 255, 255]);
     write('Hilal Checker', 20, 16);
@@ -562,6 +600,13 @@ function buildPdf(doc) {
 window.addEventListener('hashchange', route);
 $('themeBtn').addEventListener('click', toggleTheme);
 $('targetBulan').addEventListener('change', (e) => analyse(e.target.value));
+$('prevBtn').addEventListener('click', () => step(-1));
+$('nextBtn').addEventListener('click', () => step(1));
+let resizeTimer;
+window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (data) drawSky(); }, 120);
+});
 $('cariForm').addEventListener('submit', search);
 $('pdfBtn').addEventListener('click', downloadPdf);
 $('salinBtn').addEventListener('click', copyReport);
@@ -571,7 +616,8 @@ $('kota').addEventListener('click', (e) => {
     if (!btn) return;
     const row = data.kota[btn.dataset.i];
     showSpot(row, row.nama);
-    document.querySelector('.map-block').scrollIntoView({
+    $('map').scrollIntoView({
+        block: 'center',
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
 });
@@ -587,6 +633,6 @@ $('riwayat').addEventListener('click', (e) => {
 $('bersihkanBtn').addEventListener('click', () => removeHistory(() => false, 'Semua riwayat dihapus.'));
 
 tick();
-setInterval(tick, 1000);
+setInterval(tick, 15000);
 route();
 start();

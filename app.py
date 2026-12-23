@@ -1,11 +1,18 @@
 import math
 import os
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, make_response, render_template, request
 
 import engine
 
-app = Flask(__name__)
+# public/ dilayani langsung oleh CDN Vercel; di tempat lain Flask yang melayaninya.
+app = Flask(__name__, static_folder='public/static', static_url_path='/static')
+
+
+def cached(response, seconds):
+    """Simpan di CDN saja, supaya browser tetap meminta versi terbaru."""
+    response.headers['Cache-Control'] = f'public, max-age=0, s-maxage={seconds}'
+    return response
 
 
 @app.errorhandler(engine.TargetError)
@@ -20,18 +27,20 @@ def handle_server_error(err):
 
 @app.route('/')
 def home():
-    return render_template('index.html')
+    return cached(make_response(render_template('index.html')), 86400)
 
 
 @app.route('/api/months')
 def months():
-    return jsonify({'status': 'success', 'data': engine.list_months()})
+    return cached(jsonify({'status': 'success', 'data': engine.list_months()}), 600)
 
 
 @app.route('/api/predict')
 def predict():
-    index = engine.resolve(request.args.get('target', 'auto'))
-    return jsonify({'status': 'success', 'data': engine.analyse(index)})
+    target = request.args.get('target', 'auto')
+    data = engine.analyse(engine.resolve(target))
+    # 'auto' berganti mengikuti tanggal, bulan tertentu hasilnya tetap.
+    return cached(jsonify({'status': 'success', 'data': data}), 600 if target == 'auto' else 86400)
 
 
 @app.route('/api/location')

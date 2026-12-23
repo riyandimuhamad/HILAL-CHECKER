@@ -65,6 +65,14 @@ class ApiTest(unittest.TestCase):
                     '/api/location?lat=-6.8&lon=107.6'):
             self.assertEqual(self.client.get(url).status_code, 200, url)
 
+    def test_static_and_cache(self):
+        for name in ('css/style.css', 'js/app.js', 'favicon.svg'):
+            with self.client.get(f'/static/{name}') as res:
+                self.assertEqual(res.status_code, 200, name)
+        self.assertIn('s-maxage=86400', self.client.get('/api/predict?target=1447-10').headers['Cache-Control'])
+        self.assertIn('s-maxage=600', self.client.get('/api/months').headers['Cache-Control'])
+        self.assertNotIn('s-maxage', self.client.get('/api/predict?target=x').headers.get('Cache-Control', ''))
+
     def test_repeatable(self):
         url = '/api/location?lat=5.9&lon=95.3&target=1447-10'
         self.assertEqual(self.client.get(url).json, self.client.get(url).json)
