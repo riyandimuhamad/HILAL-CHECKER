@@ -101,7 +101,9 @@ nav a[aria-current] { opacity: 1; text-decoration: underline; text-decoration-th
 .stepper button, .stepper select, .modes { pointer-events: auto; }
 .stepper .wrap { display: flex; align-items: center; gap: 4px; }
 .stepper button { width: 44px; height: 44px; margin-left: -14px; border: 0; background: none; color: #fff; cursor: pointer; display: grid; place-items: center; }
-.stepper button + select + button, .stepper select + button { margin-left: 0; }
+.stepper select + button { margin-left: 0; }
+.stepper .nearest { width: auto; margin: 0 0 0 12px; padding: 0 4px; font: inherit; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.stepper .nearest[hidden] { display: none; }
 .stepper button:disabled { opacity: .35; cursor: default; }
 .stepper select { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: #fff; font: inherit; font-weight: 500; font-size: 1.0625rem; cursor: pointer; appearance: none; text-align: center; field-sizing: content; text-decoration: underline; text-decoration-color: rgb(255 255 255 / .5); text-decoration-thickness: 1px; text-underline-offset: 6px; }
 .stepper option, .stepper optgroup { background: #fff; color: #14181f; }
@@ -194,6 +196,7 @@ th:last-child, td:last-child { padding-right: 0; }
 }
 @media (max-width: 759px) {
     .modes { position: absolute; top: 50px; left: max(20px, 4%); }
+    .stepper .nearest { position: absolute; top: 50px; right: max(16px, 4%); margin: 0; }
 }
 @media (max-width: 600px) {
     .topbar-in { gap: 18px; }
@@ -216,5 +219,11 @@ th:last-child, td:last-child { padding-right: 0; }
 @media (max-width: 380px) {
     .topbar-in { gap: 12px; }
     nav { gap: 12px; font-size: .9rem; }
+    .stepper .modes button { min-width: 40px; padding: 0 8px; }
+    .stepper .nearest { font-size: .9375rem; }
+}
+@media (max-width: 350px) {
+    .topbar-in, nav { gap: 7px; }
+    .topbar-in, nav { font-size: .8125rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

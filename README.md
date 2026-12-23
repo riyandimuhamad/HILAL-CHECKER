@@ -12,7 +12,7 @@ Dokumentasi lengkap: [docs/DOKUMENTASI.md](docs/DOKUMENTASI.md)
 - Lima langkah perhitungan dengan angka asli bulan yang dipilih, dari ijtima' sampai kriteria MABIMS.
 - Tiga pilihan adegan interaktif: 2D, 3D, dan Angkasa, dengan penggeser waktu.
 - Keterangan penetapan pemerintah untuk Ramadhan, Syawal, dan Zulhijjah.
-- Kesimpulan awal bulan untuk 13 bulan hijriah mendatang dan 12 bulan yang sudah lewat.
+- Perkiraan awal bulan untuk semua bulan hijriah dari 1420 sampai 1470 H (1999 sampai 2048).
 - Peta sebaran, tabel 42 lokasi, dan perhitungan untuk titik mana pun di Indonesia.
 - Laporan PDF, salinan teks untuk WhatsApp, dan riwayat yang tersimpan di browser.
 - Tema terang dan gelap, tampilan menyesuaikan layar ponsel.
