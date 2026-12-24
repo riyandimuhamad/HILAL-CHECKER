@@ -311,7 +311,8 @@ function stageText() {
 
 const oldCriteriaNote = () => 'Kriteria MABIMS 3° dan 6,4° baru dipakai di Indonesia sejak 2022, jadi tanggal resmi saat itu bisa berbeda.';
 
-function officialNote() {
+// Catatan khusus bulan ini, kosong bila tidak ada.
+function specialNote() {
     if (data.penetapan) {
         const same = data.penetapan === data.awal_bulan;
         return same
@@ -321,8 +322,9 @@ function officialNote() {
     if (data.sebelum_kriteria) return oldCriteriaNote();
     return data.sidang_isbat && data.awal_bulan > today
         ? 'Ini perkiraan hisab. Tanggal resminya menunggu sidang isbat Kementerian Agama.'
-        : 'Ini perkiraan hisab, bukan keputusan resmi.';
+        : '';
 }
+const officialNote = () => specialNote() || 'Ini perkiraan hisab, bukan keputusan resmi.';
 
 function renderStage() {
     const { phase } = view;
@@ -812,12 +814,15 @@ function removeHistory(keep, message) {
 
 /* ---------- Laporan ---------- */
 
+const SITE = 'hilal-checker.riyandimhmdr.my.id';
+const reportText = () => [summary(), specialNote()].filter(Boolean).join(' ');
+
 function reportRows() {
     const b = data.terbaik;
     return [
         ["Ijtima'", dateTimeWib(data.ijtima)],
         ['Tanggal rukyat', longDate(data.tanggal_rukyat)],
-        ['Lokasi acuan', b.nama],
+        ['Lokasi terbaik', b.nama],
         ['Matahari terbenam', clock(b.maghrib, b.utc_offset)],
         ['Tinggi hilal', deg(b.tinggi)],
         ['Elongasi', deg(b.elongasi)],
@@ -831,7 +836,9 @@ async function copyReport() {
     const text = [
         '*HILAL CHECKER*', `*${headline()}*`, '',
         ...reportRows().map(([k, v]) => `${k}: ${v}`), '',
-        summary(), '', '_Hasil hisab, bukan keputusan resmi. Data: NASA JPL DE421_',
+        reportText(), '',
+        '_Hasil hisab, bukan keputusan resmi. Data: NASA JPL DE421. Kriteria MABIMS: tinggi 3°, elongasi 6,4°._',
+        `https://${SITE}`,
     ].join('\n');
     try {
         await navigator.clipboard.writeText(text);
@@ -878,13 +885,14 @@ function buildPdf(doc) {
     write('Hilal Checker', 20, 16);
     font(10, 'normal', [255, 255, 255]);
     write('Laporan hisab visibilitas hilal', 20, 23);
+    doc.textWithLink(SITE, 190, 23, { align: 'right', url: `https://${SITE}` });
 
     font(15, 'bold');
     const title = doc.splitTextToSize(headline().replace(/\u00a0/g, ' '), 170);
     write(title, 20, 47);
     let y = 47 + title.length * 7;
     font(10.5, 'normal', [75, 98, 106]);
-    const lead = doc.splitTextToSize(summary(), 170);
+    const lead = doc.splitTextToSize(reportText(), 170);
     write(lead, 20, y);
     y += lead.length * 5 + 8;
 
