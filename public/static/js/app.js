@@ -609,6 +609,18 @@ function reason(best) {
 }
 
 /* Pemandangan ufuk 2D: azimut dan tinggi memakai skala derajat yang sama. */
+/* Tepi kanan tulisannya sendiri, bukan kotak yang memuatnya. */
+function textEnd(el) {
+    const range = document.createRange();
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let end = 0;
+    while (walk.nextNode()) {
+        range.selectNodeContents(walk.currentNode);
+        for (const rect of range.getClientRects()) end = Math.max(end, rect.right);
+    }
+    return end;
+}
+
 function drawSky({ W, narrow, horizon, midX }) {
     const p = data.terbaik;
     const show = visible();
@@ -617,16 +629,26 @@ function drawSky({ W, narrow, horizon, midX }) {
     const top = narrow ? 186 : 110;
     // Skala dihitung dari saat Matahari terbenam supaya tidak berubah ketika waktu digeser.
     const wrapAz = (d) => ((d + 540) % 360) - 180;
-    // Tempat untuk keterangan di samping Bulan pada layar sempit.
-    const room = 17 + 14 + (p.tinggi < 0 ? 150 : 90);
-    const spread = Math.abs(wrapAz(p.azimut_bulan - p.azimut_matahari));
-    const k = Math.min((horizon - top) / Math.max(6, p.tinggi + 0.8), narrow ? Math.min(34, (W - room - 36) / Math.max(1, spread)) : 60);
-    const midAz = p.azimut_matahari + wrapAz(p.azimut_bulan - p.azimut_matahari) / 2;
-    // Di layar sempit gambarnya digeser supaya keterangan di samping Bulan tidak terpotong.
-    if (narrow) {
-        const offset = wrapAz(p.azimut_bulan - midAz) * k;
-        if (offset >= 0) midX = Math.min(midX, W - room - offset);
-        else midX = Math.max(midX, room - offset);
+    // Tempat untuk keterangan di samping Bulan.
+    const room = (narrow ? 17 : 24) + 14 + (p.tinggi < 0 ? 150 : 90 + 60 * Math.max(0, Math.min(1, 1 - now.moonAlt)));
+    const gap = wrapAz(p.azimut_bulan - p.azimut_matahari);
+    const spread = Math.max(1, Math.abs(gap));
+    let k = Math.min((horizon - top) / Math.max(6, p.tinggi + 0.8), narrow ? Math.min(34, (W - room - 36) / spread) : 60);
+    // Di layar lebar, Bulan yang terbenam di kiri Matahari harus berada di sebelah kanan teks.
+    let left = 0, shift = 0;
+    if (!narrow) {
+        left = Math.max(textEnd($('judul')), textEnd($('ringkasan'))) - scene.getBoundingClientRect().left + 24;
+        // Geserannya dimulai sebelum Bulan menyentuh ufuk supaya tidak melompat.
+        shift = p.tinggi < 0 ? 1 : Math.max(0, Math.min(1, (3 - now.moonAlt) / 3.3));
+        if (gap < 0 && p.tinggi < 0) k = Math.min(k, Math.max(24, (W - 24 - left - room) / (spread + 0.83)));
+    }
+    const midAz = p.azimut_matahari + gap / 2;
+    // Gambarnya digeser secukupnya supaya keterangan di samping Bulan tidak terpotong, juga saat waktunya digeser.
+    const offset = wrapAz(now.moonAz - midAz) * k;
+    if (now.moonAz >= now.sunAz) midX = Math.min(midX, W - room - offset);
+    else {
+        midX = Math.max(midX, room - offset);
+        midX += Math.max(0, left + room - offset - midX) * shift;
     }
     const depth = show.moon ? Math.max(0, -p.tinggi * k) : 0;
     const textTop = horizon + (narrow ? Math.max(depth, 0.83 * k) - 4 : 0);
@@ -653,7 +675,7 @@ function drawSky({ W, narrow, horizon, midX }) {
     const azAt = (px) => midAz + (px - midX) / k;
     for (let az = Math.ceil(azAt(0) / 5) * 5; az <= azAt(W); az += 5) {
         ticks += `<path d="M${x(az)} ${horizon}v7" stroke="#fff" stroke-opacity=".6"/>`;
-        if (az === 270 && Math.abs(x(az) - sx) > sr + 40 && !(show.moon && p.tinggi < 0 && Math.abs(x(az) - mx) < r + 160)) {
+        if (az === 270 && x(az) > 24 && x(az) < W - 24 && Math.abs(x(az) - sx) > sr + 40 && !(show.moon && p.tinggi < 0 && Math.abs(x(az) - mx) < r + 160)) {
             ticks += `<text x="${x(az)}" y="${horizon + 24}" text-anchor="middle" fill="#cfd7e4">Barat</text>`;
         }
     }
