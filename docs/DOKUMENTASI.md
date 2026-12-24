@@ -1,6 +1,6 @@
 # Dokumentasi Hilal Checker
 
-Dokumen ini menjelaskan aplikasi dari latar belakang, perhitungan, tampilan, sampai cara memasangnya di server. Ringkasan singkatnya ada di [README](../README.md).
+Dokumen ini menjelaskan aplikasi dari latar belakang, perhitungan, tampilan, sampai cara memasangnya di server. Ringkasan singkatnya ada di [README](../README.md), dan aplikasinya bisa dibuka di [hilal-checker.riyandimhmdr.my.id](https://hilal-checker.riyandimhmdr.my.id).
 
 Isi:
 
@@ -62,7 +62,7 @@ Kriteria 3° dan 6,4° [baru dipakai di Indonesia mulai 2022](https://www.cnnind
 Daftarnya ada di `KOTA` dalam `engine.py` dan disusun untuk aplikasi ini. Ini bukan daftar resmi titik rukyat Kementerian Agama.
 
 - **Pilihan lokasi:** 36 ibu kota provinsi, ditambah Ternate, Sabang, Tuapejat (Mentawai), Pelabuhan Ratu, Bosscha (Lembang), dan Garut. Jawa Barat diwakili Bosscha, Pelabuhan Ratu, dan Garut, sedangkan Maluku Utara diwakili Ternate.
-- **Lokasi terbaik:** adegan dan rincian hasil memakai lokasi dengan posisi hilal terbaik pada bulan itu, sehingga tempatnya berganti. Contohnya, dari Sya'ban 1447 sampai Sya'ban 1449 H lokasinya Sabang (11 bulan), Pelabuhan Ratu (8), dan Tuapejat (6).
+- **Lokasi terbaik:** adegan dan rincian hasil memakai satu lokasi yang dipilih otomatis untuk tiap bulan. Lokasi yang memenuhi kriteria didahulukan, lalu diambil yang hilalnya paling tinggi saat Matahari terbenam. Cuaca tidak ikut dihitung. Tempatnya bisa berganti tiap bulan. Contohnya, dari Sya'ban 1447 sampai Sya'ban 1449 H lokasinya Sabang (11 bulan), Pelabuhan Ratu (8), dan Tuapejat (6).
 - **Pemeriksaan koordinat:** dicocokkan dengan [GeoNames](https://www.geonames.org) lewat API geocoding Open-Meteo pada Desember 2026. Selisihnya paling jauh sekitar 7,5 km. Bosscha tidak tercatat di sana, jadi dibandingkan dengan Lembang (1,4 km).
 - **Pengaruh selisih:** pada uji di Padang dan Palembang untuk Sya'ban 1448 H, menggeser titik sejauh 7,5 km mengubah tinggi dan elongasi paling banyak 0,01°.
 
@@ -262,6 +262,7 @@ Tes `test_official_dates_match` akan gagal bila hasil hisab berbeda dari penetap
 | Juli 2026 | Tampilan diubah menjadi dashboard analisis |
 | Desember 2026 | Perbaikan hisab, tampilan baru, tes otomatis, dan Vercel |
 | Desember 2026 | Pembuka, lima langkah perhitungan, adegan 3D dan Angkasa, serta dokumentasi ini |
+| Desember 2026 | Pilihan bulan dari 1420 sampai 1470 H, catatan untuk bulan sebelum 2022, tombol "Reset sudut", dan perbaikan label serta ukuran Bulan di 3D |
 
 Kesalahan versi lama yang sudah diperbaiki:
 

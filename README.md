@@ -2,7 +2,7 @@
 
 Aplikasi web untuk menghitung visibilitas hilal di Indonesia menurut kriteria MABIMS, kesepakatan Brunei Darussalam, Indonesia, Malaysia, dan Singapura (tinggi minimal 3°, elongasi minimal 6,4°), memakai efemeris [NASA JPL DE421](https://ipnpr.jpl.nasa.gov/progress_report/42-178/178C.pdf).
 
-Demo: [riyandimuhamad.pythonanywhere.com](https://riyandimuhamad.pythonanywhere.com)
+Demo: [hilal-checker.riyandimhmdr.my.id](https://hilal-checker.riyandimhmdr.my.id)
 
 Dokumentasi lengkap: [docs/DOKUMENTASI.md](docs/DOKUMENTASI.md)
 
@@ -55,7 +55,7 @@ Hasil aplikasi ini adalah hisab, bukan keputusan resmi. Penetapan resmi mengikut
 ## API
 | Endpoint | Parameter | Isi |
 | --- | --- | --- |
-| `/api/months` | | Daftar bulan dan tanggal hijriah hari ini |
+| `/api/months` | | Tanggal hari ini, bulan terdekat, nama bulan, dan batas tahun |
 | `/api/predict` | `target` (`auto` atau `1448-09`) | Hasil nasional, tabel kota, grid peta, lintasan animasi |
 | `/api/location` | `lat`, `lon`, `target` | Hasil untuk satu titik |
 
