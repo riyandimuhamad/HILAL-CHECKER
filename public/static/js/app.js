@@ -467,7 +467,7 @@ function visible() {
 
 function layout() {
     const W = $('scene').clientWidth;
-    const narrow = W < 760;
+    const narrow = W < 900;
     const horizon = Math.round(narrow ? 374 : Math.min(470, Math.max(360, window.innerHeight * 0.52)));
     return { W, narrow, horizon, midX: W * (narrow ? 0.6 : 0.72) };
 }
@@ -485,7 +485,7 @@ function drawScene() {
             ...box, ...now, ...visible(), elongValue: now.elong,
             space: inSpace(), angle: view.days * DEG_PER_DAY, dusk: dusk(), minLimit: data.kriteria.tinggi, format: deg,
             // Kamera kembali ke posisi awal saat bulan, langkah, atau tampilan berganti.
-            key: `${data.id}-${view.phase}-${view.mode}-${view.opened}`,
+            key: `${data.id}-${view.phase}-${view.mode}-${view.opened}-${box.W}`,
             peak: best.tinggi, realistic: view.mode === 'angkasa', at, lat: best.lat, lon: best.lon, place: best.nama,
         });
     } else if (inSpace()) {
@@ -945,6 +945,7 @@ document.querySelector('.modes').addEventListener('click', (e) => {
 });
 $('kendali3d').addEventListener('click', (e) => {
     if (e.target.dataset.zoom && scene3d) scene3d.zoom(Number(e.target.dataset.zoom));
+    if (e.target.id === 'resetBtn' && scene3d) scene3d.reset();
 });
 $('waktu').addEventListener('input', (e) => { stopPlay(); setTime(Number(e.target.value)); });
 $('putarBtn').addEventListener('click', togglePlay);
