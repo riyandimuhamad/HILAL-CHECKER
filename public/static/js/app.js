@@ -104,8 +104,45 @@ function toast(message, undo) {
 
 /* ---------- Navigasi & tema ---------- */
 
+const VIEWS = { '/riwayat': 'riwayat', '/tentang': 'tentang' };
+const HOME_TITLE = 'Hilal Checker: Cek Hilal dan Awal Bulan Hijriah';
+let monthPath = '/';
+
+// Sama dengan halaman.py: nama bulan huruf kecil tanpa tanda petik, lalu tahun.
+const pathOf = (d) => `/${d.bulan.replace(/ H$/, '').toLowerCase().replace(/'/g, '').replace(/ /g, '-')}`;
+
+function setTitle() {
+    const page = document.body.dataset.page;
+    document.title = page === 'tentang' ? 'Tentang Perhitungan Hilal | Hilal Checker'
+        : page === 'riwayat' ? 'Riwayat | Hilal Checker'
+            : monthPath === '/' || !data ? (data ? HOME_TITLE : document.title)
+                : `Kapan 1 ${data.bulan}? ${data.penetapan ? `${longDate(data.penetapan, false)} Menurut Sidang Isbat` : `Perkiraan ${longDate(data.awal_bulan, false)}`} | Hilal Checker`;
+}
+
+// Kebalikan pathOf, memakai nama bulan di daftar pilihan.
+function idOf(path) {
+    const index = [...$('pilihBulan').options].findIndex((o) => path.startsWith(pathOf({ bulan: `${o.text} ` })));
+    return index < 0 ? nearestId : `${path.slice(-4)}-${String(index + 1).padStart(2, '0')}`;
+}
+
+function go(path) {
+    if (path !== location.pathname) history.pushState(null, '', path);
+    route();
+}
+
+// Alamat mengikuti bulan yang dibuka, supaya tautannya bisa dibagikan.
+function setMonthPath(path) {
+    monthPath = path;
+    document.querySelector('[data-nav="analisis"]').href = path;
+    if (document.body.dataset.page === 'analisis') history.replaceState(null, '', path);
+    setTitle();
+}
+
 function route() {
-    const name = ['riwayat', 'tentang'].find((v) => location.hash === `#${v}`) || 'analisis';
+    // Tautan lama memakai tanda pagar, misalnya /#tentang.
+    const old = /^#(analisis|riwayat|tentang)$/.exec(location.hash);
+    if (old) history.replaceState(null, '', old[1] === 'analisis' ? '/' : `/${old[1]}`);
+    const name = VIEWS[location.pathname] || 'analisis';
     document.querySelectorAll('[data-view]').forEach((el) => { el.hidden = el.dataset.view !== name; });
     document.body.dataset.page = name;
     document.querySelectorAll('[data-nav]').forEach((el) => {
@@ -113,6 +150,12 @@ function route() {
         else el.removeAttribute('aria-current');
     });
     if (location.hash !== '#konten') window.scrollTo(0, 0);
+    setTitle();
+    if (name === 'analisis' && data && location.pathname !== monthPath) {
+        monthPath = location.pathname;
+        document.querySelector('[data-nav="analisis"]').href = monthPath;
+        analyse(idOf(monthPath), false);
+    }
     if (name === 'riwayat') renderHistory();
     if (name === 'analisis' && data) {
         drawScene();
@@ -160,7 +203,13 @@ async function start() {
         return;
     }
     setMode(MODES.includes(store.get('tampilan')) ? store.get('tampilan') : '2d');
-    analyse(nearestId);
+    const asked = document.body.dataset.bulan;
+    if (asked) {
+        monthPath = location.pathname;
+        view.phase = 'hasil';
+    }
+    document.querySelector('[data-nav="analisis"]').href = monthPath;
+    analyse(asked || nearestId, false);
 }
 
 function showError(message, retry) {
@@ -173,7 +222,7 @@ function showError(message, retry) {
     $('errorBox').hidden = false;
 }
 
-async function analyse(target) {
+async function analyse(target, moved = true) {
     const request = ++predictRequest;
     $('errorBox').hidden = true;
     setBusy(true);
@@ -185,10 +234,12 @@ async function analyse(target) {
         data = res.data;
         showPicked(data.id);
         render();
+        if (moved) setMonthPath(data.id === nearestId ? '/' : pathOf(data));
+        else setTitle();
         setBusy(false);
         $('pdfBtn').disabled = $('salinBtn').disabled = false;
     } catch (err) {
-        if (request === predictRequest) showError(err.message, () => analyse(target));
+        if (request === predictRequest) showError(err.message, () => analyse(target, moved));
     }
 }
 
@@ -263,7 +314,7 @@ function stageText() {
     switch (view.phase) {
         case 'awal': return {
             title: `Kapan 1 ${esc(data.bulan)}?`,
-            text: 'Ikuti lima langkah perhitungannya, dari posisi Bulan sampai ketemu tanggalnya. Hasilnya perkiraan, dengan kriteria MABIMS yang disepakati Brunei, Indonesia, Malaysia, dan Singapura.',
+            text: 'Cek hilal lewat lima langkah perhitungan, dari posisi Bulan sampai ketemu tanggalnya. Hasilnya perkiraan, dengan kriteria MABIMS yang disepakati Brunei, Indonesia, Malaysia, dan Singapura.',
             actions: [['Mulai perhitungan', 1, 'btn-main'], ['Langsung ke hasil', 'hasil', '']],
         };
         case 1: return {
@@ -565,9 +616,18 @@ function drawSky({ W, narrow, horizon, midX }) {
     const scene = $('scene');
     const top = narrow ? 186 : 110;
     // Skala dihitung dari saat Matahari terbenam supaya tidak berubah ketika waktu digeser.
-    const k = Math.min((horizon - top) / Math.max(6, p.tinggi + 0.8), narrow ? 34 : 60);
     const wrapAz = (d) => ((d + 540) % 360) - 180;
+    // Tempat untuk keterangan di samping Bulan pada layar sempit.
+    const room = 17 + 14 + (p.tinggi < 0 ? 150 : 90);
+    const spread = Math.abs(wrapAz(p.azimut_bulan - p.azimut_matahari));
+    const k = Math.min((horizon - top) / Math.max(6, p.tinggi + 0.8), narrow ? Math.min(34, (W - room - 36) / Math.max(1, spread)) : 60);
     const midAz = p.azimut_matahari + wrapAz(p.azimut_bulan - p.azimut_matahari) / 2;
+    // Di layar sempit gambarnya digeser supaya keterangan di samping Bulan tidak terpotong.
+    if (narrow) {
+        const offset = wrapAz(p.azimut_bulan - midAz) * k;
+        if (offset >= 0) midX = Math.min(midX, W - room - offset);
+        else midX = Math.max(midX, room - offset);
+    }
     const depth = show.moon ? Math.max(0, -p.tinggi * k) : 0;
     const textTop = horizon + (narrow ? Math.max(depth, 0.83 * k) - 4 : 0);
     scene.style.setProperty('--horizon', `${textTop}px`);
@@ -586,15 +646,18 @@ function drawSky({ W, narrow, horizon, midX }) {
     // Benda di bawah ufuk disembunyikan sebelum menabrak teks atau penggeser waktu.
     const fits = (py, size) => py + size < (narrow ? textTop + 44 : H - 130);
 
+    // Keterangan batas pindah ke kanan bila sisi kiri sudah ditempati angka tinggi Bulan.
+    const limitRight = narrow && side < 0 && Math.abs(my - y(data.kriteria.tinggi)) < 40;
+
     let ticks = '';
     const azAt = (px) => midAz + (px - midX) / k;
     for (let az = Math.ceil(azAt(0) / 5) * 5; az <= azAt(W); az += 5) {
         ticks += `<path d="M${x(az)} ${horizon}v7" stroke="#fff" stroke-opacity=".6"/>`;
-        if (az === 270 && Math.abs(x(az) - sx) > sr + 40) {
+        if (az === 270 && Math.abs(x(az) - sx) > sr + 40 && !(show.moon && p.tinggi < 0 && Math.abs(x(az) - mx) < r + 160)) {
             ticks += `<text x="${x(az)}" y="${horizon + 24}" text-anchor="middle" fill="#cfd7e4">Barat</text>`;
         }
     }
-    const sunLabel = k > 40 ? `x="${sx}" text-anchor="middle"` : `x="${sx + sr + 8}"`;
+    const sunLabel = k > 40 || sx + sr + 66 > W ? `x="${sx}" text-anchor="middle"` : `x="${sx + sr + 8}"`;
     const sun = `<circle cx="${sx}" cy="${sy}" r="${sr}" fill="#ffdf9e" clip-path="url(#atasUfuk)"/>` + (fits(sy, sr) ? `
         <circle cx="${sx}" cy="${sy}" r="${sr}" fill="none" stroke="#f0b884" stroke-opacity=".7"/>
         ${now.sunAlt < -0.4 ? `<text ${sunLabel} y="${sy + 5}" fill="#f0b884" font-size="13">Matahari</text>` : ''}` : '');
@@ -608,9 +671,14 @@ function drawSky({ W, narrow, horizon, midX }) {
         ${show.height ? `<text x="${moonSide}" y="${my - 2}" text-anchor="${anchor}" font-size="${narrow ? 20 : 26}" font-weight="500" fill="#fff">${deg(now.moonAlt)}</text>
         <text x="${moonSide}" y="${my + 17}" text-anchor="${anchor}" fill="#fff">${below ? 'Bulan sudah terbenam' : 'Tinggi Bulan'}</text>` : ''}` : '';
     const rim = Math.min(1, sr / Math.max(1, Math.hypot(mx - sx, my - sy)));
+    // Bila keduanya hampir sejajar, keterangan ditaruh di atas garisnya, atau di bawah kalau celahnya sempit.
+    const level = Math.abs(sy - my) < (narrow ? 45 : 75);
+    const wide = Math.abs(sx - mx) - sr - r > 100;
+    const elongSpot = !level ? `x="${(sx + mx) / 2 - side * 14}" y="${(sy + my) / 2 + 5}" text-anchor="${side < 0 ? 'start' : 'end'}"`
+        : `x="${(sx + side * sr + mx - side * r) / 2}" y="${wide ? (sy + my) / 2 - 9 : Math.max(sy + sr, my + r) + 17}" text-anchor="middle"`;
     const elong = show.elong && show.moon && fits(my, r) && fits(sy, sr) ? `
         <path d="M${sx + (mx - sx) * rim} ${sy + (my - sy) * rim}L${mx} ${my}" stroke="#b9d0ff" stroke-width="1.5"/>
-        <text x="${(sx + mx) / 2 - side * 14}" y="${(sy + my) / 2 + 5}" text-anchor="${side < 0 ? 'start' : 'end'}" fill="#fff" stroke="#2a3654" stroke-width="3" paint-order="stroke">Elongasi ${deg(now.elong)}</text>` : '';
+        <text ${elongSpot} fill="#fff" stroke="#2a3654" stroke-width="3" paint-order="stroke">Elongasi ${deg(now.elong)}</text>` : '';
 
     $('langit').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" font-size="14" aria-label="Langit barat di ${esc(p.nama)}. ${show.height ? `Bulan ${deg(Math.abs(now.moonAlt))} ${below ? 'di bawah' : 'di atas'} ufuk.` : 'Matahari mendekati ufuk.'}">
         <defs>
@@ -624,7 +692,7 @@ function drawSky({ W, narrow, horizon, midX }) {
         <rect width="${W}" height="${horizon}" fill="#0b1424" opacity="${dusk() * 0.6}"/>
         <rect y="${horizon}" width="${W}" height="${H - horizon}" fill="url(#laut)"/>
         ${show.limit ? `<path d="M0 ${y(data.kriteria.tinggi)}H${W}" stroke="#fff" stroke-opacity=".55" stroke-dasharray="2 6"/>
-        <text x="${edge}" y="${y(data.kriteria.tinggi) - 9}" fill="#fff">Batas tinggi 3°</text>` : ''}
+        <text x="${limitRight ? W - edge : edge}" y="${y(data.kriteria.tinggi) - 9}" text-anchor="${limitRight ? 'end' : 'start'}" fill="#fff">Batas tinggi 3°</text>` : ''}
         ${ticks}${sun}${elong}${moon}
     </svg>`;
 }
@@ -802,7 +870,7 @@ function renderHistory() {
         <div><strong>${esc(x.title)}</strong><span>${x.target ? (x.lolos ? 'Memenuhi kriteria. ' : 'Belum memenuhi kriteria. ') : ''}Dihitung ${esc(x.date)}${x.time ? `, ${esc(x.time)}` : ''}</span></div>
         ${x.target ? `<button type="button" class="btn" data-open="${esc(x.target)}">Buka</button>` : ''}
         <button type="button" class="btn" data-del="${esc(x.id)}" aria-label="Hapus ${esc(x.title)}">Hapus</button></li>`).join('')
-        : '<li class="empty">Belum ada riwayat. Pilih bulan di halaman <a href="#analisis">Analisis</a> dan hasilnya tersimpan di sini.</li>';
+        : '<li class="empty">Belum ada riwayat. Pilih bulan di halaman <a href="/" data-nav-link>Analisis</a> dan hasilnya tersimpan di sini.</li>';
 }
 
 function removeHistory(keep, message) {
@@ -1083,6 +1151,13 @@ function buildPdf(doc) {
 /* ---------- Mulai ---------- */
 
 window.addEventListener('hashchange', route);
+window.addEventListener('popstate', route);
+document.addEventListener('click', (e) => {
+    const link = e.target.closest('[data-nav], [data-nav-link]');
+    if (!link || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    go(link.pathname);
+});
 $('themeBtn').addEventListener('click', toggleTheme);
 ['pilihBulan', 'pilihTahun'].forEach((id) => $(id).addEventListener('change', () => analyse(toId(picked()))));
 $('terdekatBtn').addEventListener('click', () => {
@@ -1127,7 +1202,7 @@ $('riwayat').addEventListener('click', (e) => {
     const { open, del } = e.target.dataset;
     if (open) {
         view.phase = 'hasil';
-        location.hash = '#analisis';
+        go(monthPath);
         analyse(open);
     } else if (del) {
         removeHistory((x) => String(x.id) !== del, 'Riwayat dihapus.');

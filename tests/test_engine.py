@@ -3,6 +3,7 @@ import os
 import sys
 import unittest
 from datetime import date
+from xml.etree import ElementTree
 
 import numpy as np
 from skyfield import almanac
@@ -11,6 +12,7 @@ from skyfield.api import wgs84
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import engine
+import halaman
 from app import app
 
 
@@ -94,6 +96,29 @@ class ApiTest(unittest.TestCase):
         for url in ('/', '/api/months', '/api/predict', '/api/predict?target=ramadhan_1447',
                     '/api/location?lat=-6.8&lon=107.6'):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_pages(self):
+        for url, title in (('/', 'Cek Hilal'), ('/tentang', 'Tentang'), ('/ramadhan-1448', '8 Februari 2027'),
+                           ('/syaban-1420', "Sya&#39;ban"), ('/zulhijjah-1470', '10 September 2048')):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, 200, url)
+            head = res.text.split('</head>')[0]
+            self.assertIn(title, head.split('</title>')[0], url)
+            self.assertIn(f'<link rel="canonical" href="{halaman.SITUS}{url}">', head)
+        for url in ('/ramadhan-1471', '/ramadhan', '/ngawur-1448', '/tentang-1448'):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
+        self.assertIn('noindex', self.client.get('/riwayat').text)
+
+    def test_every_month_has_address(self):
+        for index in range(engine.MIN_YEAR * 12, (engine.MAX_YEAR + 1) * 12):
+            self.assertEqual(halaman.find(halaman.path(index)[1:]), index)
+
+    def test_sitemap(self):
+        self.assertIn(f'Sitemap: {halaman.SITUS}/sitemap.xml', self.client.get('/robots.txt').text)
+        locs = [el.text for el in ElementTree.fromstring(self.client.get('/sitemap.xml').data).iter() if el.tag.endswith('loc')]
+        self.assertGreaterEqual(len(locs), 8)
+        for loc in locs:
+            self.assertEqual(self.client.get(loc.removeprefix(halaman.SITUS)).status_code, 200, loc)
 
     def test_static_and_cache(self):
         for name in ('css/style.css', 'js/app.js', 'favicon.svg'):

@@ -3,8 +3,28 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hilal Checker: visibilitas hilal di Indonesia</title>
-    <meta name="description" content="Hisab tinggi dan elongasi hilal di 42 lokasi Indonesia menurut kriteria MABIMS, dihitung dari efemeris NASA JPL DE421.">
+    <title>{{ hal.judul }}</title>
+    <meta name="description" content="{{ hal.keterangan }}">
+    {%- if hal.sembunyi %}
+    <meta name="robots" content="noindex">
+    {%- endif %}
+    <link rel="canonical" href="{{ situs }}{{ hal.alamat }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Hilal Checker">
+    <meta property="og:locale" content="id_ID">
+    <meta property="og:title" content="{{ hal.judul }}">
+    <meta property="og:description" content="{{ hal.keterangan }}">
+    <meta property="og:url" content="{{ situs }}{{ hal.alamat }}">
+    <meta property="og:image" content="{{ situs }}{{ url_for('static', filename='img/pratinjau.jpg') }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Hilal di atas ufuk barat, dengan tulisan Hilal Checker">
+    <meta name="twitter:card" content="summary_large_image">
+    {%- if hal.alamat == '/' %}
+    <script type="application/ld+json">
+        {"@context": "https://schema.org", "@type": "WebSite", "name": "Hilal Checker", "url": "{{ situs }}/", "inLanguage": "id"}
+    </script>
+    {%- endif %}
     <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
     <script>
         (function () {
@@ -28,18 +48,18 @@
     <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script defer src="{{ url_for('static', filename='js/app.js') }}"></script>
 </head>
-<body data-page="analisis">
+<body data-page="{{ hal.tampilan }}"{% if hal.bulan %} data-bulan="{{ hal.bulan }}"{% endif %}>
     <a class="skip" href="#konten">Langsung ke isi</a>
 
     <header class="topbar">
         <div class="wrap topbar-in">
-            <a class="brand" href="#analisis">
+            <a class="brand" href="/" data-nav-link>
                 Hilal Checker
             </a>
             <nav aria-label="Utama">
-                <a href="#analisis" data-nav="analisis">Analisis</a>
-                <a href="#riwayat" data-nav="riwayat">Riwayat</a>
-                <a href="#tentang" data-nav="tentang">Tentang</a>
+                <a href="/" data-nav="analisis">Analisis</a>
+                <a href="/riwayat" data-nav="riwayat">Riwayat</a>
+                <a href="/tentang" data-nav="tentang">Tentang</a>
             </nav>
             <button id="themeBtn" class="icon-btn" type="button" aria-label="Ganti tema">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>
@@ -49,7 +69,7 @@
 
     <main id="konten" tabindex="-1">
 
-        <section id="view-analisis" data-view="analisis" aria-label="Analisis">
+        <section id="view-analisis" data-view="analisis" aria-label="Analisis"{% if hal.tampilan != 'analisis' %} hidden{% endif %}>
             <div class="scene" id="scene">
                 <div id="langit"></div>
                 <div id="langit3d" hidden></div>
@@ -68,8 +88,8 @@
                 <div class="wrap scene-in">
                     <div class="scene-text">
                         <p id="tahap" class="count" hidden></p>
-                        <h1 id="judul" tabindex="-1">Kapan bulan baru dimulai?</h1>
-                        <p id="ringkasan">Menyiapkan posisi Bulan dan Matahari.</p>
+                        <h1 id="judul" tabindex="-1">{% if hal.bulan %}{{ hal.kepala }} <span>{{ hal.tanggal }}</span>{% else %}Kapan bulan baru dimulai?{% endif %}</h1>
+                        <p id="ringkasan">{{ hal.ringkasan or 'Cek hilal lewat lima langkah perhitungan, dari posisi Bulan sampai ketemu tanggalnya.' }}</p>
                         <dl id="fakta" class="facts" hidden></dl>
                         <div id="aksi" class="scene-actions"></div>
                     </div>
@@ -106,6 +126,11 @@
                     <div><dt>Lokasi</dt><dd>Hampir semua ibu kota provinsi dan beberapa titik lain, seperti Sabang, Pelabuhan Ratu, dan Bosscha. Daftarnya disusun untuk aplikasi ini, bukan daftar resmi titik rukyat pemerintah. Gambar menampilkan lokasi dengan posisi hilal terbaik, yang berganti sesuai bulannya.</dd></div>
                     <div><dt>Kriteria</dt><dd>MABIMS, kesepakatan Menteri Agama Brunei Darussalam, Indonesia, Malaysia, dan Singapura: tinggi hilal minimal 3° dan elongasi minimal 6,4°.</dd></div>
                     <div><dt>Status hasil</dt><dd>Perkiraan. Untuk Ramadhan, Syawal, dan Zulhijjah, tanggal resmi diputuskan dalam sidang isbat Kementerian Agama setelah laporan rukyat masuk.</dd></div>
+                    <div><dt>Bulan penting</dt><dd><ul class="penting">
+                        {%- for b in penting %}
+                        <li><a href="{{ b.alamat }}">{{ b.nama }}</a>, perkiraan {{ b.tanggal }}</li>
+                        {%- endfor %}
+                    </ul></dd></div>
                     <div id="cocok" hidden><dt>Perbandingan</dt><dd></dd></div>
                 </dl>
             </div>
@@ -155,7 +180,7 @@
             </div>
         </section>
 
-        <section id="view-riwayat" data-view="riwayat" class="wrap page" hidden>
+        <section id="view-riwayat" data-view="riwayat" class="wrap page"{% if hal.tampilan != 'riwayat' %} hidden{% endif %}>
             <div class="view-head">
                 <h1>Riwayat</h1>
                 <button type="button" class="btn" id="bersihkanBtn">Hapus semua</button>
@@ -163,7 +188,7 @@
             <ul id="riwayat" class="history"></ul>
         </section>
 
-        <section id="view-tentang" data-view="tentang" class="wrap page about" hidden>
+        <section id="view-tentang" data-view="tentang" class="wrap page about"{% if hal.tampilan != 'tentang' %} hidden{% endif %}>
             <h1>Tentang perhitungan ini</h1>
             <p>Hilal Checker menghitung posisi Bulan saat Matahari terbenam pada hari terjadinya ijtima', lalu membandingkannya dengan kriteria MABIMS.</p>
             <h2>Kriteria MABIMS</h2>
