@@ -871,15 +871,151 @@ async function downloadPdf() {
     }
 }
 
-function buildPdf(doc) {
-    // Font bawaan jsPDF tidak punya tanda minus Unicode.
-    const write = (text, x, y, opt) => doc.text(typeof text === 'string' ? text.replace(/−/g, '-').replace(/\u00a0/g, ' ') : text, x, y, opt);
-    const font = (size, style = 'normal', color = [16, 38, 45]) => {
-        doc.setFont('helvetica', style);
-        doc.setFontSize(size);
-        doc.setTextColor(...color);
+/* Warna laporan PDF. Bentuknya tetap terbaca bila dicetak hitam putih. */
+const INK = [16, 38, 45], MUTED = [75, 98, 106], RULE = [211, 222, 225], NAVY = [14, 26, 48], AMBER = [201, 122, 52];
+
+function pdfPen(doc) {
+    return {
+        // Font bawaan jsPDF tidak punya tanda minus Unicode.
+        write: (text, x, y, opt) => doc.text(typeof text === 'string' ? text.replace(/−/g, '-').replace(/\u00a0/g, ' ') : text, x, y, opt),
+        font(size, style = 'normal', color = INK) {
+            doc.setFont('helvetica', style);
+            doc.setFontSize(size);
+            doc.setTextColor(...color);
+        },
+        stroke(color, width = 0.2, dash = []) {
+            doc.setDrawColor(...color);
+            doc.setLineWidth(width);
+            doc.setLineDashPattern(dash, 0);
+        },
     };
-    doc.setFillColor(14, 26, 48);
+}
+
+/* Langit barat di lokasi terbaik saat Matahari terbenam. Azimut dan tinggi memakai skala yang sama. */
+function pdfSky(doc, { x, y, w, h }) {
+    const { write, font, stroke } = pdfPen(doc);
+    const p = data.terbaik;
+    const sunAlt = data.lintasan.matahari[data.lintasan.menit.indexOf(0)][0];
+    const gap = ((p.azimut_bulan - p.azimut_matahari + 540) % 360) - 180;
+    const top = Math.max(data.kriteria.tinggi, p.tinggi) + 1.4;
+    const bottom = Math.min(sunAlt - 1.3, p.tinggi - 1.4);
+    const k = Math.min(h / (top - bottom), (w - 48) / Math.max(1, Math.abs(gap)));
+    const horizon = y + h * top / (top - bottom);
+    const mid = x + w / 2;
+    const sx = mid - gap / 2 * k, sy = horizon - sunAlt * k;
+    const mx = mid + gap / 2 * k, my = horizon - p.tinggi * k;
+    const apart = Math.hypot(mx - sx, my - sy);
+    const sunR = Math.min(0.83 * k, 4.5), moonR = Math.min(3.4, apart * 0.4);
+    const side = gap < 0 ? -1 : 1;
+    const limit = horizon - data.kriteria.tinggi * k;
+
+    doc.setFillColor(238, 242, 244);
+    doc.rect(x, horizon, w, y + h - horizon, 'F');
+    stroke(MUTED, 0.3);
+    doc.line(x, horizon, x + w, horizon);
+    stroke(MUTED, 0.25, [1.2, 1.2]);
+    doc.line(x, limit, x + w, limit);
+    font(7.5, 'normal', MUTED);
+    // Teks garis ditaruh di sisi Matahari, karena angka tinggi hilal ada di sisi Bulan.
+    const edge = side < 0 ? x + w - 1 : x + 1, align = { align: side < 0 ? 'right' : 'left' };
+    write('Batas tinggi 3°', edge, limit - 1.2, align);
+    write('Ufuk barat', edge, horizon - 1.2, align);
+
+    stroke(INK, 0.25);
+    doc.line(mx, my, mx, horizon);
+    stroke(AMBER, 0.35);
+    doc.line(sx, sy, mx, my);
+    doc.setFillColor(250, 214, 160);
+    doc.circle(sx, sy, sunR, 'FD');
+
+    stroke(NAVY, 0.2);
+    doc.setFillColor(...NAVY);
+    doc.circle(mx, my, moonR, 'FD');
+    // Sabit menghadap Matahari dan dibuat lebih tebal dari aslinya supaya terlihat.
+    const turn = Math.atan2(sy - my, sx - mx);
+    const arc = [];
+    for (let i = -12; i <= 12; i += 1) arc.push([Math.cos(i * Math.PI / 24), Math.sin(i * Math.PI / 24)]);
+    const rim = [...arc, ...arc.slice().reverse().map(([a, b]) => [a * 0.6, b])]
+        .map(([a, b]) => [mx + moonR * 0.94 * (a * Math.cos(turn) - b * Math.sin(turn)), my + moonR * 0.94 * (a * Math.sin(turn) + b * Math.cos(turn))]);
+    doc.setFillColor(255, 246, 221);
+    doc.lines(rim.slice(1).map(([a, b], i) => [a - rim[i][0], b - rim[i][1]]), rim[0][0], rim[0][1], [1, 1], 'F', true);
+
+    const outer = { align: side < 0 ? 'right' : 'left' };
+    const label = mx + side * (moonR + 2);
+    if (Math.abs(my - limit) < 7) {
+        // Garis batas diputus di belakang angka supaya tetap terbaca.
+        doc.setFillColor(255, 255, 255);
+        doc.rect(side < 0 ? label - 16 : label - 1, my - 4, 17, 8.4, 'F');
+    }
+    font(11, 'bold');
+    write(deg(p.tinggi), label, my, outer);
+    font(7.5, 'normal', MUTED);
+    write(p.tinggi < 0 ? 'Di bawah ufuk' : 'Tinggi hilal', label, my + 3.6, outer);
+    font(7.5, 'normal', INK);
+    const inner = { align: side < 0 ? 'left' : 'right' };
+    write('Matahari', sx - side * (sunR + 1.5), sy + 1, inner);
+    if (Math.abs(sy - my) > 24) {
+        // Digeser menjauh dari garis batas supaya angkanya tidak tercoret.
+        const half = (sy + my) / 2;
+        const ly = Math.abs(half - limit) < 5 ? limit + 5 : half;
+        write(`Elongasi ${deg(p.elongasi)}`, sx + (mx - sx) * (sy - ly) / (sy - my) - side * 2.5, ly + (my > sy ? 3 : 0), inner);
+    }
+}
+
+/* Semua lokasi sebagai titik elongasi dan tinggi, dengan kedua syarat sebagai garis batas. */
+function pdfChart(doc, { x, y, w, h }) {
+    const { write, font, stroke } = pdfPen(doc);
+    const { tinggi, elongasi } = data.kriteria;
+    const range = (values, limit) => [Math.floor(Math.min(...values, limit) - 0.6), Math.ceil(Math.max(...values, limit) + 0.6)];
+    // Area yang memenuhi syarat selalu diberi ruang, juga saat semua titik jauh di luarnya.
+    const [eMin, eMax] = range(data.kota.map((r) => r.elongasi), elongasi);
+    const e0 = Math.max(0, eMin);
+    const [t0, tMax] = range(data.kota.map((r) => r.tinggi), tinggi);
+    const e1 = Math.max(eMax, Math.ceil(elongasi + (elongasi - e0) * 0.6));
+    const t1 = Math.max(tMax, Math.ceil(tinggi + (tinggi - t0) * 0.2));
+    const left = x + 7, right = x + w - 1.5, top = y + 4, bottom = y + h - 13;
+    const px = (e) => left + (e - e0) / (e1 - e0) * (right - left);
+    const py = (t) => bottom - (t - t0) / (t1 - t0) * (bottom - top);
+
+    doc.setFillColor(226, 238, 232);
+    doc.rect(px(elongasi), top, right - px(elongasi), py(tinggi) - top, 'F');
+    font(7.5, 'normal', MUTED);
+    write('Tinggi hilal (°)', x, y + 1.5);
+    write('Elongasi (°)', right, bottom + 7.5, { align: 'right' });
+    stroke(RULE, 0.2);
+    for (let t = t0; t <= t1; t += t1 - t0 > 9 ? 2 : 1) {
+        doc.line(left, py(t), right, py(t));
+        write(String(t), left - 1.5, py(t) + 1, { align: 'right' });
+    }
+    for (let e = e0; e <= e1; e += e1 - e0 > 9 ? 2 : 1) {
+        doc.line(px(e), top, px(e), bottom);
+        write(String(e), px(e), bottom + 3.6, { align: 'center' });
+    }
+    stroke(INK, 0.35, [1.4, 1]);
+    doc.line(left, py(tinggi), right, py(tinggi));
+    doc.line(px(elongasi), top, px(elongasi), bottom);
+    font(7.5, 'bold');
+    // Ditaruh di sudut bawah areanya, atau di atas bila ada titik di sana.
+    const crowded = data.kota.some((r) => px(r.elongasi) > right - 26 && Math.abs(py(r.tinggi) - py(tinggi) + 3) < 5);
+    write('Memenuhi syarat', right - 1.5, crowded ? top + 3.4 : py(tinggi) - 1.8, { align: 'right' });
+
+    const dot = (cx, cy, pass) => {
+        stroke(pass ? NAVY : AMBER, 0.3);
+        doc.setFillColor(...(pass ? NAVY : [255, 255, 255]));
+        doc.circle(cx, cy, 0.85, 'FD');
+    };
+    data.kota.forEach((r) => dot(px(r.elongasi), py(r.tinggi), r.lolos));
+    const key = y + h - 1;
+    font(7.5, 'normal', INK);
+    dot(left + 1, key - 1, true);
+    write(`Memenuhi: ${data.jumlah_lolos}`, left + 3.5, key);
+    dot(left + 27, key - 1, false);
+    write(`Belum: ${data.kota.length - data.jumlah_lolos}`, left + 29.5, key);
+}
+
+function buildPdf(doc) {
+    const { write, font, stroke } = pdfPen(doc);
+    doc.setFillColor(...NAVY);
     doc.rect(0, 0, 210, 32, 'F');
     font(18, 'bold', [255, 255, 255]);
     write('Hilal Checker', 20, 16);
@@ -891,40 +1027,56 @@ function buildPdf(doc) {
     const title = doc.splitTextToSize(headline().replace(/\u00a0/g, ' '), 170);
     write(title, 20, 47);
     let y = 47 + title.length * 7;
-    font(10.5, 'normal', [75, 98, 106]);
+    font(10.5, 'normal', MUTED);
     const lead = doc.splitTextToSize(reportText(), 170);
     write(lead, 20, y);
-    y += lead.length * 5 + 8;
+    y += lead.length * 5 + 7;
 
-    doc.setDrawColor(211, 222, 225);
-    reportRows().forEach(([k, v]) => {
-        font(10.5, 'normal', [75, 98, 106]);
+    // Kolom kiri berisi angka, kolom kanan gambar dari angka yang sama.
+    const heading = (text, x, note) => {
+        font(11, 'bold');
+        write(text, x, y);
+        font(8, 'normal', MUTED);
+        write(note, x, y + 4.5);
+    };
+    const best = data.terbaik;
+    heading('Rincian lokasi terbaik', 20, best.nama);
+    heading('Posisi hilal', 110, `Saat Matahari terbenam, ${clock(best.maghrib, best.utc_offset)}`);
+    y += 8;
+    pdfSky(doc, { x: 110, y, w: 80, h: 68 });
+    stroke(RULE);
+    y += 4;
+    reportRows().filter(([k]) => k !== 'Lokasi terbaik').forEach(([k, v]) => {
+        font(9.5, 'normal', MUTED);
         write(k, 20, y);
-        font(10.5, 'bold');
-        write(v, 80, y);
-        doc.line(20, y + 2.5, 190, y + 2.5);
-        y += 8;
+        font(9.5, 'bold');
+        write(v, 100, y, { align: 'right' });
+        doc.line(20, y + 2.8, 100, y + 2.8);
+        y += 8.3;
     });
 
     y += 8;
-    font(12, 'bold');
-    write('Sepuluh lokasi teratas', 20, y);
-    y += 7;
-    const columns = [20, 85, 115, 145, 190];
+    heading('Sepuluh lokasi teratas', 20, 'Menurut kriteria, lalu tinggi hilal');
+    heading(`${data.kota.length} lokasi terhadap syarat MABIMS`, 110, 'Satu titik untuk satu lokasi');
+    y += 10;
+    pdfChart(doc, { x: 110, y: y - 1, w: 80, h: 76 });
+    const columns = [20, 47, 56.5, 69.5, 100];
     const line = (cells, style) => {
-        font(9.5, style);
+        font(8, style);
         cells.forEach((c, i) => write(c, columns[i], y, i === 4 ? { align: 'right' } : undefined));
-        doc.line(20, y + 2, 190, y + 2);
-        y += 6.5;
+        stroke(RULE);
+        doc.line(20, y + 2.2, 100, y + 2.2);
+        y += 6.8;
     };
     line(['Lokasi', 'Tinggi', 'Elongasi', 'Maghrib', 'Kriteria'], 'bold');
     data.kota.slice(0, 10).forEach((r) => line(
         [r.nama, deg(r.tinggi), deg(r.elongasi), clock(r.maghrib, r.utc_offset), r.lolos ? 'Memenuhi' : 'Belum'], 'normal'));
 
-    font(8.5, 'normal', [75, 98, 106]);
+    font(8, 'normal', MUTED);
     write('Hasil hisab, bukan keputusan resmi. Data: NASA JPL DE421. Kriteria MABIMS: tinggi 3°, elongasi 6,4°.', 20, 278);
+    write('Ukuran Bulan dan Matahari di gambar diperbesar.', 20, 282);
     const printed = new Date().toLocaleString('id-ID', { timeZone: WIB, dateStyle: 'long', timeStyle: 'short' });
-    write(`Dicetak ${printed} WIB. © 2026 Riyandi Muhamad Rizki`, 20, 283);
+    write(`Dicetak ${printed} WIB. © 2026 Riyandi Muhamad Rizki`, 20, 286);
     return doc;
 }
 
