@@ -81,8 +81,11 @@
                         <input type="range" id="waktu" aria-label="Geser waktu">
                         <div id="kendali3d" class="controls-3d" hidden>
                             <span id="petunjuk3d">Geser gambar untuk memutar</span>
-                            <button type="button" data-zoom="0.8" aria-label="Perbesar">+</button>
-                            <button type="button" data-zoom="1.25" aria-label="Perkecil">−</button>
+                            <div class="tools">
+                                <button type="button" data-zoom="1.25" aria-label="Perkecil">−</button>
+                                <button type="button" data-zoom="0.8" aria-label="Perbesar">+</button>
+                                <button type="button" id="resetBtn">Reset sudut</button>
+                            </div>
                         </div>
                     </div>
                 </div>

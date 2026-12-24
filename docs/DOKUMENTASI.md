@@ -125,7 +125,7 @@ Kendali adegan:
 
 - Penggeser waktu memindahkan waktu dari 10 menit sebelum sampai 45 menit sesudah Matahari terbenam. Pada langkah 1, rentangnya 3 hari sebelum dan sesudah ijtima'.
 - Tombol "Putar" menjalankan waktu secara otomatis satu kali.
-- Di 3D dan Angkasa, geser gambar atau pakai tombol panah untuk memutar, dan tombol + dan − untuk zoom.
+- Di 3D dan Angkasa, geser gambar atau pakai tombol panah untuk memutar, dan tombol + dan − untuk zoom. Tombol "Reset sudut" mengembalikan pandangan ke posisi awal.
 - Bila perangkat tidak mendukung WebGL, tampilan kembali ke 2D.
 
 ### Fitur lain
