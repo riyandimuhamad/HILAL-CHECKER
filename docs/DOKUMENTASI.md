@@ -259,7 +259,7 @@ Setelah itu, setiap perubahan di branch `main` dipasang otomatis. Aplikasi berja
 ### Cloudflare dan penyimpanan browser
 
 - Subdomain `hilal-checker` dilewatkan Cloudflare (**Proxied**), jadi file CSS dan JavaScript bisa disimpan browser sampai 4 jam.
-- Karena itu setiap file di `public/static` dipanggil dengan penanda versi, misalnya `app.js?v=…`. Penandanya berganti saat isi file berubah, sehingga pembaruan langsung terlihat. Modul 3D mendapat penanda lewat `importmap` di `templates/index.html`.
+- Karena itu setiap file di `public/static` dipanggil dengan penanda versi, misalnya `app.js?v=…`. Di komputer sendiri penandanya mengikuti isi file, di Vercel mengikuti kode commit. Jadi setiap pembaruan langsung terlihat. Modul 3D mendapat penanda lewat `importmap` di `templates/index.html`.
 
 ### Server lain
 
@@ -309,7 +309,7 @@ Kesalahan versi lama yang sudah diperbaiki:
 - Hasilnya tidak menggantikan sidang isbat atau laporan rukyat di lapangan.
 - Ketinggian tempat, refraksi, dan halangan di ufuk tidak diperhitungkan.
 - Pada langkah 1, orbit Bulan di gambar disederhanakan menjadi lingkaran. Waktu ijtima' tetap berasal dari DE421.
-- Peta, pencarian tempat, tutupan awan, dan adegan 3D membutuhkan koneksi internet.
+- Peta, pencarian tempat, tutupan awan, dan adegan 3D membutuhkan koneksi internet. Saat koneksi putus muncul "Anda sedang offline.", dan setelah tersambung muncul "Kembali online." Data yang tadinya gagal dimuat akan dicoba lagi sendiri.
 - Prakiraan awan hanya tersedia untuk beberapa hari ke depan.
 
 ## 14. Sumber data dan pustaka

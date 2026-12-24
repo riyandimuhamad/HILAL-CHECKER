@@ -17,6 +17,9 @@ let showAll = false;
 let predictRequest = 0;
 let spotRequest = 0;
 let toastTimer;
+const OFFLINE_TEXT = 'Anda sedang offline.';
+let offline = false, connectionCheck = 0;
+let tiles = null, tilesFailed = false;
 
 const STEPS = 5;
 const DEG_PER_DAY = 12.19;
@@ -95,11 +98,45 @@ function toast(message, undo) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = 'Urungkan';
-        btn.onclick = () => { undo(); $('toast').hidden = true; };
+        btn.onclick = () => { undo(); closeToast(); };
         $('toast').append(btn);
     }
     $('toast').hidden = false;
-    toastTimer = setTimeout(() => { $('toast').hidden = true; }, undo ? 7000 : 4000);
+    toastTimer = setTimeout(closeToast, undo ? 7000 : 4000);
+}
+
+/* Selama koneksi putus, pemberitahuannya kembali tampil setelah pesan lain selesai. */
+function closeToast() {
+    clearTimeout(toastTimer);
+    $('toast').hidden = !offline;
+    if (offline) $('toast').textContent = OFFLINE_TEXT;
+}
+
+function goOffline() {
+    connectionCheck++;
+    offline = true;
+    // Tombol Urungkan dibiarkan sampai waktunya habis.
+    if ($('toast').hidden || !$('toast').querySelector('button')) closeToast();
+}
+
+/* Browser hanya tahu perangkat tersambung ke jaringan, jadi internetnya dipastikan dulu. */
+async function goOnline() {
+    const check = ++connectionCheck;
+    let wait = 400;
+    while (offline && check === connectionCheck) {
+        const reached = await fetch('/robots.txt', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) }).then((res) => res.ok, () => false);
+        if (check !== connectionCheck) return;
+        if (reached) {
+            offline = false;
+            const failed = !$('errorBox').hidden;
+            toast(failed ? 'Kembali online. Data dimuat ulang.' : 'Kembali online.');
+            if (failed) $('retryBtn').click();
+            if (tilesFailed) { tilesFailed = false; tiles.redraw(); }
+            return;
+        }
+        await new Promise((done) => setTimeout(done, wait));
+        wait = Math.min(wait * 2, 5000);
+    }
 }
 
 /* ---------- Navigasi & tema ---------- */
@@ -743,9 +780,9 @@ function renderMap() {
         map.fitBounds([[-11, 95], [6, 141]]);
         map.attributionControl.setPrefix('Leaflet');
         map.on('click', (e) => locate(e.latlng.lat, e.latlng.wrap().lng, 'Titik pilihan'));
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxZoom: 19,
-        }).addTo(map);
+        }).on('tileerror', () => { tilesFailed = true; }).addTo(map);
     }
     if (mapLayer) mapLayer.remove();
     mapLayer = L.layerGroup().addTo(map);
@@ -1193,6 +1230,9 @@ window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => { drawScene(); }, 120);
 });
+window.addEventListener('offline', goOffline);
+window.addEventListener('online', goOnline);
+if (!navigator.onLine) goOffline();
 $('aksi').addEventListener('click', (e) => {
     const to = e.target.dataset.to;
     if (to) setPhase(Number(to) || to);
