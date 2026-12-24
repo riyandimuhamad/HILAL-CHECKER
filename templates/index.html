@@ -169,12 +169,16 @@
             <h2>Kriteria MABIMS</h2>
             <p>MABIMS adalah forum Menteri Agama Brunei Darussalam, Indonesia, Malaysia, dan Singapura. Kriterianya disepakati bersama, tetapi tiap negara menetapkan awal bulannya sendiri. Aplikasi ini menghitung lokasi di Indonesia.</p>
             <p>Hilal dianggap mungkin terlihat bila tingginya paling sedikit 3° dan elongasinya paling sedikit 6,4°. Kedua syarat harus terpenuhi di lokasi yang sama. Bila tidak ada satu pun lokasi yang memenuhi, bulan berjalan digenapkan 30 hari (istikmal).</p>
+            <p>Kriteria ini baru dipakai di Indonesia sejak 2022. Untuk bulan sebelum itu, hitungannya tetap memakai kriteria yang sama, jadi tanggal resmi saat itu bisa berbeda.</p>
+            <h2>Rentang waktu</h2>
+            <p>Bulan yang bisa dipilih adalah Muharram 1420 sampai Zulhijjah 1470 H, atau April 1999 sampai September 2048. Data DE421 yang dipakai mencakup tahun 1899 sampai 2053.</p>
             <h2>Cara menghitung</h2>
             <ul>
                 <li>Posisi Matahari dan Bulan diambil dari efemeris <a href="https://ipnpr.jpl.nasa.gov/progress_report/42-178/178C.pdf" target="_blank" rel="noopener">NASA JPL DE421</a> melalui pustaka <a href="https://rhodesmill.org/skyfield/" target="_blank" rel="noopener">Skyfield</a>.</li>
                 <li>Tinggi hilal bersifat toposentris (dilihat dari permukaan Bumi), tanpa koreksi refraksi, dengan ketinggian tempat 0 meter.</li>
                 <li>Elongasi bersifat geosentris (dilihat dari pusat Bumi).</li>
                 <li>Kesimpulan nasional memakai 42 lokasi yang dipilih untuk aplikasi ini. Koordinatnya sudah dicocokkan dengan basis data GeoNames, dengan selisih paling jauh sekitar 7,5 km.</li>
+                <li>Lokasi terbaik dipilih otomatis untuk tiap bulan. Lokasi yang memenuhi kriteria didahulukan, lalu diambil yang hilalnya paling tinggi. Cuaca tidak ikut dihitung.</li>
                 <li>Garis peta memakai grid 0,5°.</li>
                 <li>Tanggal hijriah di halaman ini mengikuti hisab yang sama dan berganti pada tengah malam.</li>
             </ul>
