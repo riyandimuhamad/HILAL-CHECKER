@@ -14,6 +14,7 @@ Dokumentasi lengkap: [docs/DOKUMENTASI.md](docs/DOKUMENTASI.md)
 - Keterangan penetapan pemerintah untuk Ramadhan, Syawal, dan Zulhijjah.
 - Perkiraan awal bulan untuk semua bulan hijriah dari 1420 sampai 1470 H (1999 sampai 2048).
 - Peta sebaran, tabel 42 lokasi, dan perhitungan untuk titik mana pun di Indonesia.
+- Alamat tersendiri untuk tiap bulan, misalnya [/ramadhan-1448](https://hilal-checker.riyandimhmdr.my.id/ramadhan-1448).
 - Laporan PDF bergambar, salinan teks untuk WhatsApp, dan riwayat yang tersimpan di browser.
 - Tema terang dan gelap, tampilan menyesuaikan layar ponsel.
 

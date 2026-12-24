@@ -128,6 +128,17 @@ Kendali adegan:
 - Di 3D dan Angkasa, geser gambar atau pakai tombol panah untuk memutar, dan tombol + dan − untuk zoom. Tombol "Reset sudut" mengembalikan pandangan ke posisi awal.
 - Bila perangkat tidak mendukung WebGL, tampilan kembali ke 2D.
 
+### Alamat halaman
+
+| Alamat | Isi |
+| --- | --- |
+| `/` | Bulan terdekat |
+| `/ramadhan-1448` | Hasil satu bulan. Berlaku untuk semua bulan dari 1420 sampai 1470 H |
+| `/tentang` | Penjelasan perhitungan |
+| `/riwayat` | Riwayat di browser ini, tidak ikut diindeks mesin pencari |
+
+Alamat di browser ikut berubah saat bulan diganti, jadi tautannya bisa langsung dibagikan. Tautan lama seperti `/#tentang` tetap berfungsi.
+
 ### Fitur lain
 
 - Pilihan bulan dan tahun dari Muharram 1420 sampai Zulhijjah 1470 H. Halaman dibuka pada bulan terdekat, dan tombol "Bulan terdekat" membawa pengguna kembali ke sana.
@@ -146,13 +157,16 @@ Kendali adegan:
 ```text
 app.py                      Rute Flask dan pengaturan cache
 engine.py                   Semua perhitungan astronomi
+halaman.py                  Alamat, judul, dan keterangan tiap halaman
 de421.bsp                   Efemeris NASA JPL
 templates/index.html        Satu halaman untuk semua tampilan
+templates/404.html          Halaman untuk alamat yang salah
 public/static/css/style.css
+public/static/img/pratinjau.jpg Gambar pratinjau tautan
 public/static/js/app.js     Alur halaman, adegan 2D, peta, tabel, riwayat, laporan
 public/static/js/scene3d.js Adegan 3D dan kendali kameranya
 public/static/js/angkasa.js Adegan luar angkasa
-tests/test_engine.py        Tes perhitungan
+tests/test_engine.py        Tes perhitungan dan halaman
 vercel.json                 Konfigurasi Vercel
 ```
 
@@ -210,11 +224,12 @@ Hasil untuk satu titik: tinggi, elongasi, waktu Maghrib, umur Bulan, mukuts, dan
 python -m unittest discover tests
 ```
 
-Dua belas tes memeriksa, antara lain:
+Lima belas tes memeriksa, antara lain:
 
 - hasil mesin hitung sama dengan perhitungan langsung lewat Skyfield;
 - tanggal awal bulan sama dengan ketetapan pemerintah tahun 1445 sampai 1447 H;
 - data animasi cocok dengan angka di halaman hasil;
+- semua bulan punya alamat, dan setiap alamat di `sitemap.xml` bisa dibuka;
 - kedua ujung rentang bulan bisa dihitung, dan bulan di luarnya ditolak;
 - masukan API yang salah ditolak.
 
@@ -233,6 +248,13 @@ Setelah itu, setiap perubahan di branch `main` dipasang otomatis. Aplikasi berja
 1. Di Vercel, buka **Settings**, **Domains**, lalu tambahkan subdomain, misalnya `hilal-checker.domainanda.id`.
 2. Di pengelola DNS domain, buat data CNAME dengan nama `hilal-checker` dan nilai yang ditampilkan Vercel.
 3. Tunggu sampai Vercel menyatakan domainnya valid. Sertifikat HTTPS dibuat otomatis.
+
+### Mesin pencari
+
+- `SITUS` di `halaman.py` adalah alamat utama. Semua halaman menunjuk ke alamat itu lewat tag `canonical`, termasuk saat dibuka dari `vercel.app`. Kalau domainnya berganti, ubah `SITUS` di `halaman.py` dan `SITE` di `app.js`.
+- `robots.txt` dan `sitemap.xml` dibuat otomatis. Isi sitemap: halaman utama, Tentang, enam bulan Ramadhan, Syawal, dan Zulhijjah terdekat, serta bulan yang penetapannya sudah dicatat.
+- Judul dan keterangan tiap halaman dibuat di server, sehingga terbaca tanpa menjalankan JavaScript.
+- Setelah dipasang, daftarkan domainnya di [Google Search Console](https://search.google.com/search-console) lalu kirim `sitemap.xml`.
 
 ### Server lain
 
@@ -265,6 +287,7 @@ Tes `test_official_dates_match` akan gagal bila hasil hisab berbeda dari penetap
 | Desember 2026 | Perbaikan hisab, tampilan baru, tes otomatis, dan Vercel |
 | Desember 2026 | Pembuka, lima langkah perhitungan, adegan 3D dan Angkasa, serta dokumentasi ini |
 | Desember 2026 | Pilihan bulan dari 1420 sampai 1470 H, catatan untuk bulan sebelum 2022, tombol "Reset sudut", perbaikan label serta ukuran Bulan di 3D, dan gambar di laporan PDF |
+| Desember 2026 | Alamat untuk tiap bulan dan Tentang, `sitemap.xml`, `robots.txt`, dan gambar pratinjau tautan |
 
 Kesalahan versi lama yang sudah diperbaiki:
 

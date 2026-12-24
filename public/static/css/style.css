@@ -102,6 +102,7 @@ nav a[aria-current] { opacity: 1; text-decoration: underline; text-decoration-th
 .intro { padding-block: clamp(56px, 8vw, 104px); display: grid; grid-template-columns: 4fr 8fr; gap: 28px 72px; }
 .intro .rows > div { justify-content: flex-start; padding: 16px 0; }
 .intro .rows dt { flex: 0 0 130px; }
+.penting { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .intro .rows dd { text-align: left; font-weight: 400; max-width: 62ch; }
 .stepper { position: absolute; z-index: 2; top: 92px; left: 0; right: 0; pointer-events: none; }
 .stepper button, .stepper select, .modes { pointer-events: auto; }
