@@ -124,6 +124,9 @@ class ApiTest(unittest.TestCase):
         for name in ('css/style.css', 'js/app.js', 'favicon.svg'):
             with self.client.get(f'/static/{name}') as res:
                 self.assertEqual(res.status_code, 200, name)
+        html = self.client.get('/').get_data(as_text=True)
+        for name in ('css/style.css', 'js/app.js', 'js/scene3d.js', 'js/angkasa.js'):
+            self.assertRegex(html, rf'/static/{name}\?v=[0-9a-f]{{10}}"', name)
         self.assertIn('s-maxage=86400', self.client.get('/api/predict?target=1447-10').headers['Cache-Control'])
         self.assertIn('s-maxage=600', self.client.get('/api/months').headers['Cache-Control'])
         self.assertNotIn('s-maxage', self.client.get('/api/predict?target=x').headers.get('Cache-Control', ''))

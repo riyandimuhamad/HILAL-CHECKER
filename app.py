@@ -1,3 +1,4 @@
+import hashlib
 import math
 import os
 
@@ -8,6 +9,22 @@ import halaman
 
 # public/ dilayani langsung oleh CDN Vercel; di tempat lain Flask yang melayaninya.
 app = Flask(__name__, static_folder='public/static', static_url_path='/static')
+
+
+def file_version(filename):
+    """Penanda versi berkas statis: berubah hanya kalau isinya berubah."""
+    try:
+        with open(os.path.join(app.static_folder, filename), 'rb') as file:
+            return hashlib.sha256(file.read()).hexdigest()[:10]
+    except OSError:
+        # Di Vercel folder public/ bisa tidak ikut ke server, jadi pakai kode commit-nya.
+        return os.environ.get('VERCEL_GIT_COMMIT_SHA', '')[:10] or None
+
+
+@app.url_defaults
+def add_version(endpoint, values):
+    if endpoint == 'static' and 'filename' in values:
+        values.setdefault('v', file_version(values['filename']))
 
 
 def cached(response, seconds):

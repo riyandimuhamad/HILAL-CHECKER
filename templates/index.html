@@ -37,7 +37,9 @@
     <script type="importmap">
         {"imports": {
             "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+            "/static/js/scene3d.js": "{{ url_for('static', filename='js/scene3d.js') }}",
+            "/static/js/angkasa.js": "{{ url_for('static', filename='js/angkasa.js') }}"
         }}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">

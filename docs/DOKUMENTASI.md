@@ -256,6 +256,11 @@ Setelah itu, setiap perubahan di branch `main` dipasang otomatis. Aplikasi berja
 - Judul dan keterangan tiap halaman dibuat di server, sehingga terbaca tanpa menjalankan JavaScript.
 - Setelah dipasang, daftarkan domainnya di [Google Search Console](https://search.google.com/search-console) lalu kirim `sitemap.xml`.
 
+### Cloudflare dan penyimpanan browser
+
+- Subdomain `hilal-checker` dilewatkan Cloudflare (**Proxied**), jadi file CSS dan JavaScript bisa disimpan browser sampai 4 jam.
+- Karena itu setiap file di `public/static` dipanggil dengan penanda versi, misalnya `app.js?v=…`. Penandanya berganti saat isi file berubah, sehingga pembaruan langsung terlihat. Modul 3D mendapat penanda lewat `importmap` di `templates/index.html`.
+
 ### Server lain
 
 Aplikasi ini juga bisa dijalankan di server WSGI biasa, misalnya `gunicorn app:app`.
