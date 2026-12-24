@@ -133,9 +133,11 @@ Kendali adegan:
 - Pilihan bulan dan tahun dari Muharram 1420 sampai Zulhijjah 1470 H. Halaman dibuka pada bulan terdekat, dan tombol "Bulan terdekat" membawa pengguna kembali ke sana.
 - Peta garis tinggi hilal, pencarian tempat, dan perhitungan di titik yang diklik.
 - Tabel 42 kota.
-- Laporan PDF satu halaman dan salinan teks untuk WhatsApp.
+- Laporan PDF satu halaman dan salinan teks untuk WhatsApp. PDF memuat dua gambar dari angka yang sama dengan tabelnya: posisi hilal di lokasi terbaik saat Matahari terbenam, dan 42 lokasi terhadap syarat tinggi 3° dan elongasi 6,4°.
 - Riwayat di browser pengguna, tidak dikirim ke server.
 - Tema terang dan gelap, tampilan ponsel, serta dukungan keyboard dan pengaturan "kurangi gerakan".
+
+<img src="img/laporan.jpg" alt="Contoh laporan PDF" width="420">
 
 <img src="img/ponsel.jpg" alt="Tampilan Angkasa di ponsel" width="280">
 
@@ -262,7 +264,7 @@ Tes `test_official_dates_match` akan gagal bila hasil hisab berbeda dari penetap
 | Juli 2026 | Tampilan diubah menjadi dashboard analisis |
 | Desember 2026 | Perbaikan hisab, tampilan baru, tes otomatis, dan Vercel |
 | Desember 2026 | Pembuka, lima langkah perhitungan, adegan 3D dan Angkasa, serta dokumentasi ini |
-| Desember 2026 | Pilihan bulan dari 1420 sampai 1470 H, catatan untuk bulan sebelum 2022, tombol "Reset sudut", dan perbaikan label serta ukuran Bulan di 3D |
+| Desember 2026 | Pilihan bulan dari 1420 sampai 1470 H, catatan untuk bulan sebelum 2022, tombol "Reset sudut", perbaikan label serta ukuran Bulan di 3D, dan gambar di laporan PDF |
 
 Kesalahan versi lama yang sudah diperbaiki:
 
